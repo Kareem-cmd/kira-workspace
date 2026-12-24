@@ -49,6 +49,16 @@ const checks = {
     assert.equal(settings.external?.email, true, 'Email sign-in unavailable');
     assert.equal(settings.mailer_autoconfirm, false, 'Check email verification settings');
   },
+  // Supabase Storage lists bucket metadata from the project's Postgres storage schema.
+  // Expect a successful, empty anonymous read under the current access policy.
+  async 'Database responds and storage metadata stays private'() {
+    const response = await get(new URL('/storage/v1/bucket?limit=1', db), { headers: { apikey: key } });
+    const body = await response.json();
+    assert.ok(
+      response.status === 200 && Array.isArray(body) && body.length === 0,
+      'Expected an empty public bucket list. Check Storage access policies.',
+    );
+  },
   async 'Workspace refuses guest access'() {
     await deniedRead('kira_workspace');
   },

@@ -6,6 +6,7 @@ import './globals.css';
 import './enhancements.css';
 import './gateway.css';
 import './studio.css';
+import './moment.css';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider forcedTheme="light">

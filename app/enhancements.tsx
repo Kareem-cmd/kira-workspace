@@ -1,6 +1,8 @@
+import { Focus } from './focus';
 import { useEffect, useState, useId } from 'react';
 import { type Row, type Activity, type Member, roles, day, stages, type Kind } from '@/lib/model';
 import {
+  Trophy,
   ArrowUpLeft,
   Users,
   Layers,
@@ -253,15 +255,22 @@ function Timeline({
     )
     .join(' ');
   const [expanded, expand] = useState(false);
+  const lastEvent = activities.find((a) => a.clientId && name(a.clientId) !== '—');
+  const noWeek = days.every((d) => !d.events.length);
   return (
     <section className="panel slab tempo">
       <div className="slab-title">
         <h2>نشاط الفريق</h2>
-        <span className="fine">آخر ٧ أيام</span>
+        <span className="fine">
+          أيام النشاط <b dir="ltr">{days.filter((d) => d.events.length).length} / 7</b>
+        </span>
       </div>
       <div className="tempo-n">
         <strong>{current.events.length}</strong> حركة {offset === 0 ? 'اليوم' : 'يوم ' + current.day}
         <Pulse size={19} />
+        <span className="week-total">
+          آخر ٧ أيام · {days.reduce((n, d) => n + d.events.length, 0)} حركة
+        </span>
       </div>
       <div className="plot" dir="ltr">
         <svg viewBox="0 0 580 140" preserveAspectRatio="none" aria-hidden="true">
@@ -321,7 +330,15 @@ function Timeline({
       </div>
       <div className="events">
         {!current.events.length ? (
-          <p className="fine">لا توجد حركات مسجلة في هذا اليوم.</p>
+          noWeek && lastEvent ? (
+            <button onClick={() => showClient(lastEvent.clientId)}>
+              <i />
+              آخر نشاط · {name(lastEvent.clientId)}
+              <time>{dt.format(new Date(lastEvent.createdAt))}</time>
+            </button>
+          ) : (
+            <p className="fine">لا توجد حركات مسجلة في هذا اليوم.</p>
+          )
         ) : (
           current.events.slice(0, expanded ? undefined : 2).map((a) => (
             <button
@@ -367,6 +384,7 @@ export function Overview({
   showClient,
   tour,
   toggle,
+  addTask,
   busy,
 }: {
   rows: Row[];
@@ -383,6 +401,7 @@ export function Overview({
   showClient: (s: string) => void;
   tour: boolean;
   toggle: (r: Row) => void;
+  addTask: () => void;
   busy: boolean;
 }) {
   const [mine, setMine] = useState(false);
@@ -402,31 +421,36 @@ export function Overview({
       title: 'العملاء',
       list: clients,
       icon: Users,
-      detail: clients.filter((r) => r.data.status === 'نشط').length + ' نشط',
+      part: clients.filter((r) => r.data.status === 'نشط').length,
+      detail: 'نشط',
     },
     {
       title: 'فرص مفتوحة',
       list: opened,
       icon: Layers,
-      detail: opened.filter((r) => r.data.stage === 'تفاوض').length + ' في التفاوض',
+      part: opened.filter((r) => r.data.stage === 'تفاوض').length,
+      detail: 'في التفاوض',
     },
     {
       title: 'مشاريع جارية',
       list: active,
       icon: BriefcaseBusiness,
-      detail: active.filter((r) => r.data.status === 'بانتظار العميل').length + ' بانتظار العميل',
+      part: active.filter((r) => r.data.status === 'بانتظار العميل').length,
+      detail: 'بانتظار العميل',
     },
     {
       title: 'متابعات مفتوحة',
       list: tasks,
       icon: ClipboardCheck,
-      detail: tasks.filter(late).length + ' متأخرة',
+      part: tasks.filter(late).length,
+      detail: 'متأخرة',
     },
     {
       title: 'فواتير مستحقة',
       list: unpaid,
       icon: ReceiptText,
-      detail: unpaid.filter(late).length + ' متأخرة',
+      part: unpaid.filter(late).length,
+      detail: 'متأخرة',
     },
   ].filter((_, i) => me.role !== 'delivery' || (i !== 1 && i !== 4));
   const agenda = due.filter((r) => !mine || r.owner === me.email);
@@ -440,8 +464,21 @@ export function Overview({
   };
   return (
     <>
+      <Focus
+        rows={rows}
+        me={me}
+        due={due}
+        open={open}
+        drill={drill}
+        go={go}
+        name={name}
+        mine={mine}
+        addTask={addTask}
+        busy={busy}
+        toggle={toggle}
+      />
       <div className="scorecards" style={{ '--count': cards.length } as React.CSSProperties}>
-        {cards.map(({ title, list, detail, icon: Icon }, i) => (
+        {cards.map(({ title, list, part, detail, icon: Icon }, i) => (
           <button
             className="panel score"
             style={{ animationDelay: i * 45 + 'ms' } as React.CSSProperties}
@@ -453,8 +490,23 @@ export function Overview({
               {title}
               <ArrowUpLeft size={15} />
             </span>
-            <strong>{list.length}</strong>
-            <small>{detail}</small>
+            <strong key={list.length}>{list.length}</strong>
+            <small>
+              {part} {detail}
+            </small>
+            <svg className="share" viewBox="0 0 50 50" aria-hidden="true">
+              <circle cx="25" cy="25" r="19" opacity=".15" />
+              <circle
+                key={part + '/' + list.length}
+                cx="25"
+                cy="25"
+                r="19"
+                transform="rotate(-90 25 25)"
+                pathLength="100"
+                strokeDasharray="100"
+                strokeDashoffset={list.length ? 100 - (part * 100) / list.length : 100}
+              />
+            </svg>
           </button>
         ))}
       </div>
@@ -538,6 +590,14 @@ export function Overview({
                 </button>
               ))}
             </div>
+            {won > 0 && (
+              <button className="won-focus" onClick={() => drill('الفرص المكتسبة', byStage[6])}>
+                <Trophy size={17} />
+                <span>فرص كسبناها</span>
+                <strong>{won}</strong>
+                <ChevronLeft size={15} />
+              </button>
+            )}
             <p className="fine">
               {closed
                 ? 'كسبنا ' +

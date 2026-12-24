@@ -396,3 +396,47 @@ console.log(
     'PASS: new password privacy, minimum length, leaked value, padding, unavailable and invalid provider responses.',
   );
 }
+
+{
+  const { focusPlan } = await import('../lib/focus.ts');
+  const date = '2026-12-24';
+  const make = (id, due, done = false, stamp = date + 'T10:00:00Z', urgent = false) => ({
+    id,
+    kind: 'task',
+    data: { due, status: done ? 'مكتملة' : 'مفتوحة', priority: urgent ? 'عاجلة' : 'عادية' },
+    updatedAt: stamp,
+  });
+  const rows = [
+    make('later', '2026-12-26'),
+    make('friday', '2026-12-25'),
+    make('saturday', '2026-12-19', true, '2026-12-19T12:00:00Z'),
+    make('old', '2026-11-30', true, '2026-12-01T12:00:00Z'),
+    make('undated', ''),
+    make('done', date, true),
+    make('late', '2026-12-18'),
+    make('due', date),
+    make('urgent', date, false, undefined, true),
+    { ...make('deal', date), kind: 'deal' },
+  ];
+  const today = focusPlan(rows, date);
+  assert.deepEqual(
+    today.plan.map((r) => r.id),
+    ['late', 'urgent', 'due', 'done'],
+  );
+  assert.equal(today.finished, 1);
+  assert.equal(today.remaining, 3);
+  const week = focusPlan(rows, date, true);
+  assert.deepEqual(
+    [week.start, week.end, week.finished, week.remaining],
+    ['2026-12-19', '2026-12-25', 2, 4],
+  );
+  assert.equal(focusPlan([], date).plan.length, 0);
+  const closed = rows.map((r) =>
+    r.id === 'late' ? make('late', '2026-12-18', true, '2026-12-23T22:15:00Z') : r,
+  );
+  const after = focusPlan(closed, date);
+  assert.equal(after.finished, 2);
+  assert.equal(after.plan.length, 4);
+  assert.equal(focusPlan([make('last', date, true)], date).remaining, 0);
+  console.log('PASS: Cairo daily and weekly goals, priority, carry-over, empty periods and completion.');
+}

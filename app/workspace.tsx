@@ -203,10 +203,25 @@ export default function Workspace({
     return store.saveRecord(p);
   }
   async function save(p: any) {
-    await mutate(p);
+    const { quickCompletion, ...payload } = p;
+    await mutate(payload);
     const refreshed = await load(true);
     if (refreshed === false) {
       toast.warning('تم الحفظ، لكن العرض لم يتحدّث بعد. لا تكرّر العملية.');
+      return;
+    }
+    if (p.kind === 'task' && p.id && p.version && p.data.status === 'مكتملة' && quickCompletion) {
+      const back = { ...p, version: p.version + 1, data: { ...p.data, status: 'مفتوحة' } };
+      delete back.quickCompletion;
+      toast.success(tour ? 'اكتملت المتابعة في الجولة' : 'اكتملت المتابعة', {
+        duration: 6500,
+        action: {
+          label: 'تراجع',
+          onClick: () => {
+            void save(back).catch((e: Error) => toast.error(e.message));
+          },
+        },
+      });
       return;
     }
     toast.success(tour ? 'تم التعديل في الجولة فقط' : 'تم الحفظ في مساحة كيرا');
@@ -222,6 +237,7 @@ export default function Workspace({
         owner: r.owner,
         clientId: r.clientId,
         data: { ...r.data, ...patch },
+        quickCompletion: r.kind === 'task' && patch.status === 'مكتملة',
       });
     } catch (e: any) {
       toast.error(e.message);
@@ -656,6 +672,7 @@ export default function Workspace({
                     showClient={setClient}
                     tour={tour}
                     busy={busy}
+                    addTask={() => add('task')}
                     toggle={(r) => quick(r, { status: 'مكتملة' })}
                   />
                 )}
