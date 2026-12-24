@@ -2,7 +2,25 @@ import type { Row, Member } from './model';
 
 export type Goal = { team: string; target: number };
 export type Rules = { task: number; deal: number; goals: Record<string, Goal> };
-export type Totals = { email: string; tasks: number; deals: number };
+export type Totals = { email: string; tasks: number; deals: number; points?: number };
+export type SharedScores = { month: string; totals: Required<Totals>[] };
+export function sharedScores(
+  report: SharedScores | null | undefined,
+  members: Member[],
+): SharedScores | null {
+  if (!report || !/^\d{4}-(0[1-9]|1[0-2])$/.test(report.month) || !Array.isArray(report.totals))
+    return null;
+  const expected = new Set(members.filter((m) => m.active).map((m) => m.email));
+  for (const item of report.totals) {
+    if (
+      !item ||
+      !expected.delete(item.email) ||
+      ![item.tasks, item.deals, item.points].every((n) => Number.isSafeInteger(n) && n >= 0)
+    )
+      return null;
+  }
+  return expected.size ? null : report;
+}
 export type Result = {
   id: string;
   name: string;
@@ -84,7 +102,7 @@ export function standings(totals: Totals[], members: Member[], rules: Rules) {
     const { target, team } = rules.goals[id];
     const tasks = s?.tasks || 0,
       deals = s?.deals || 0;
-    const points = tasks * rules.task + deals * rules.deal;
+    const points = s?.points ?? tasks * rules.task + deals * rules.deal;
     return {
       name: m.name,
       id,

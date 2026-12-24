@@ -16,6 +16,7 @@ for (const migration of [
   'supabase/company-finance.sql',
   'supabase/migrations/20261224102110_team_presence.sql',
   'supabase/migrations/20261224113454_private_rpc_boundary.sql',
+  'supabase/migrations/20261224150813_shared_monthly_standings.sql',
 ]) {
   await db.exec(await fs.readFile(new URL('../' + migration, import.meta.url), 'utf8'));
 }
@@ -254,7 +255,9 @@ assert.deepEqual(await beat(), ['sales@example.test']);
 await db.exec("update public.kira_members set active=false where role='sales'");
 await as('sales');
 await rejects(beat, /غير مضاف/);
+await rejects(state, /غير مضاف/);
 await as('admin');
+assert.ok(!(await state()).scores.totals.some((m) => m.email === 'sales@example.test'));
 assert.deepEqual(await beat(), [owner]);
 console.log(
   'PASS: verified presence, duplicate tabs, expiry, disabled accounts and denied direct access.',
@@ -287,6 +290,68 @@ await rejects(
   /عدّل شخص آخر/,
 );
 assert.equal((await state()).rows.find((r) => r.id === deal.id).data.stage, 'مؤهل');
+{
+  await as('admin');
+  const secret = await save('client', { name: 'Hidden customer', status: 'محتمل' });
+  const won = await save(
+    'deal',
+    { title: 'Private sale', currency: 'EGP', value: 793215, stage: 'مكتسبة' },
+    secret.id,
+  );
+  const task = await save(
+    'task',
+    { title: 'Private task', priority: 'عادية', status: 'مكتملة', completedOn: '1999-01-04' },
+    secret.id,
+  );
+  const report = await state();
+  const today = (await db.query("select to_char(now() at time zone 'Africa/Cairo','YYYY-MM-DD') as iso"))
+    .rows[0].iso;
+  const points = (s) => s.scores.totals.find((t) => t.email === owner);
+  assert.equal(report.scores.month, today.slice(0, 7));
+  assert.equal(report.scores.totals.length, 4);
+  assert.deepEqual(points(report), { email: owner, tasks: 2, deals: 1, points: 70 });
+  assert.deepEqual(Object.keys(report.scores).sort(), ['month', 'totals']);
+  for (const row of report.scores.totals)
+    assert.deepEqual(Object.keys(row).sort(), ['deals', 'email', 'points', 'tasks']);
+  const { sharedScores, standings, rulesFor } = await import('../lib/race.ts');
+  const getBoard = (s) =>
+    standings(sharedScores(s.scores, s.members).totals, s.members, rulesFor(null, s.members));
+  for (const role of ['sales', 'delivery', 'finance', 'admin']) {
+    await as(role);
+    const current = await state();
+    assert.deepEqual(current.scores, report.scores);
+    assert.deepEqual(getBoard(current), getBoard(report));
+    if (role === 'sales' || role === 'delivery') {
+      assert.ok(!current.rows.some((r) => r.id === secret.id || r.clientId === secret.id));
+      assert.ok(!current.activities.some((a) => a.clientId === secret.id));
+      assert.doesNotMatch(JSON.stringify(current), /Hidden customer|Private sale|Private task|793215/);
+      await rejects(() => db.query('select kira_private.workspace_rows()'), /permission denied/);
+      await rejects(() => db.query('select * from public.kira_records'), /permission denied/);
+    }
+  }
+  assert.equal(sharedScores(null, report.members), null);
+  assert.equal(sharedScores({ ...report.scores, totals: [] }, report.members), null);
+  const completed = report.rows.find((r) => r.id === task.id);
+  assert.equal(completed.data.completedOn, today);
+  const update = async (r, patch) => {
+    await save(r.kind, { ...r.data, ...patch }, secret.id, { id: r.id, version: r.version });
+    return (await state()).rows.find((t) => t.id === r.id);
+  };
+  const stable = await update(completed, { completedOn: '2099-01-01' });
+  assert.equal(stable.data.completedOn, today);
+  const reopened = await update(stable, { status: 'مفتوحة' });
+  assert.equal(reopened.data.completedOn, '');
+  assert.equal(points(await state()).points, 60);
+  const sale = report.rows.find((r) => r.id === won.id);
+  const newSale = await update(sale, { stage: 'جديد' });
+  assert.equal(points(await state()).points, 10);
+  await update(newSale, { stage: 'مكتسبة' });
+  await update(reopened, { status: 'مكتملة' });
+  assert.deepEqual((await state()).scores, report.scores);
+  console.log(
+    'PASS: same monthly standings for all four roles, hidden customer and amount isolated, server clock, stable edits, reopening and re-closing.',
+  );
+}
 await as('outsider');
 for (const name of rpcNames)
   await rejects(() => db.query('select public.' + name.replace('(jsonb)', "('{}'::jsonb)")), /غير مضاف/);
@@ -309,11 +374,16 @@ console.log(
   });
   const finished = await save(
     'task',
-    { title: 'مهمة', status: 'مكتملة', priority: 'عادية', completedOn: '2026-12-24' },
+    { title: 'مهمة', status: 'مكتملة', priority: 'عادية', completedOn: '2000-01-01' },
     c.id,
   );
   const saved = (await state()).rows.find((r) => r.id === finished.id);
-  assert.equal(saved.data.completedOn, '2026-12-24');
+  assert.equal(
+    saved.data.completedOn,
+    (await db.query("select to_char(now() at time zone 'Africa/Cairo','YYYY-MM-DD') as iso")).rows[0]
+      .iso,
+  );
+  assert.equal((await state()).scores.totals.find((m) => m.email === owner).points, 3 * 12 + 45);
   await as('delivery');
   const shared = (await state()).rows.find((r) => r.id === settings.id);
   assert.deepEqual(shared.data.league, league);

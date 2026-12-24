@@ -27,7 +27,6 @@ type Props = {
   month: string;
   studio?: Row;
   save: (p: any) => Promise<void>;
-  full: boolean;
   online: string[] | null;
   tour: boolean;
   expanded?: boolean;
@@ -253,7 +252,7 @@ function Settings({
   );
 }
 export function League(props: Props) {
-  const { board, rules, me, members, month, full, online, expanded } = props;
+  const { board, rules, me, members, month, online, expanded } = props;
   const [teams, switchTeam] = useState(false),
     [editing, setEdit] = useState(false),
     [all, showAll] = useState(!!expanded),
@@ -437,7 +436,9 @@ export function League(props: Props) {
           {gap === 0 ? 'مع أول إنجاز جاي.' : 'لو زوّدت رصيدك بأكتر من ' + gap + ' نقطة.'}
         </p>
       )}
-      {!full && <p className="race-foot">الترتيب مبني على السجلات المتاحة لحسابك فقط.</p>}
+      {!props.tour && (
+        <p className="race-foot">ترتيب موحّد لكل الفريق · إجماليات الشهر بتوقيت القاهرة</p>
+      )}
       {teams && list.length < 2 && (
         <p className="race-foot">للمنافسة بين فريقين، يقدر المدير يوزّع الأعضاء من إعدادات الأهداف.</p>
       )}

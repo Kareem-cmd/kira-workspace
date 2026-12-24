@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Store, problem } from '@/lib/supabase';
 import type { Member, Row, Activity } from '@/lib/model';
+import type { SharedScores } from '@/lib/race';
 const initial = {
+  scores: null as SharedScores | null,
   rows: [] as Row[],
   members: [] as Member[],
   activities: [] as Activity[],

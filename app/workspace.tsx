@@ -2,7 +2,7 @@
 import { Pipeline } from './pipeline';
 import { League } from './league';
 import { Controls, Moments, Pace, cue } from './effects';
-import { aggregate, memberKey, standings, rulesFor, withCompletion } from '@/lib/race';
+import { aggregate, sharedScores, memberKey, standings, rulesFor, withCompletion } from '@/lib/race';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase, asset, onlineStore, type Store } from '@/lib/supabase';
 import { Menu, Bell, ClipboardCheck, PanelRightClose, X } from 'lucide-react';
@@ -134,27 +134,33 @@ export default function Workspace({
   const allowed = (k: Kind) => !!me && canWrite(me.role, k);
   const studio = rows.find((r) => r.kind === 'settings');
   const tour = !!exitTour;
-  const month = today.slice(0, 7);
+  const shared = useMemo(() => sharedScores(data.scores, members), [data.scores, members]);
+  const month = shared?.month ?? today.slice(0, 7);
+  const ready = tour || !!shared;
   const rules = useMemo(() => rulesFor(studio?.data.league, members), [studio, members]);
   const board = useMemo(
-    () => standings(aggregate(rows, members, month), members, rules),
-    [rows, members, month, rules],
+    () => standings(tour ? aggregate(rows, members, month) : (shared?.totals ?? []), members, rules),
+    [rows, members, month, rules, tour, shared],
   );
-  const league = me ? (
-    <League
-      board={board}
-      me={me}
-      members={members}
-      month={month}
-      rules={rules}
-      studio={studio}
-      save={save}
-      tour={tour}
-      online={online}
-      full={['admin', 'finance'].includes(me.role)}
-      expanded={page === 5}
-    />
-  ) : null;
+  const league =
+    me && !ready ? (
+      <div className="panel padded" role="status">
+        ترتيب الفريق غير متاح حاليًا. جرّب تحديث البيانات.
+      </div>
+    ) : me ? (
+      <League
+        board={board}
+        me={me}
+        members={members}
+        month={month}
+        rules={rules}
+        studio={studio}
+        save={save}
+        tour={tour}
+        online={online}
+        expanded={page === 5}
+      />
+    ) : null;
   const canEdit = (r: Row) =>
     allowed(r.kind) && (me?.role !== 'sales' || (r.owner === me?.email && r.data.docKind !== 'invoice'));
   const visible = (i: number) =>
@@ -601,7 +607,7 @@ export default function Workspace({
           period={month}
           config={JSON.stringify(rules)}
           identity={memberKey(me)}
-          enabled={!error}
+          enabled={ready && !error}
           page={page}
         />
       )}
@@ -642,7 +648,9 @@ export default function Workspace({
               <kbd dir="ltr">Ctrl K</kbd>
             </button>
             <div className="spacer" />
-            {!error && <Pace me={board.people.find((p) => p.id === memberKey(me))} open={() => go(5)} />}
+            {ready && !error && (
+              <Pace me={board.people.find((p) => p.id === memberKey(me))} open={() => go(5)} />
+            )}
             <span className="sync-text">
               {error ? 'غير متزامن' : tour ? 'محاكاة محلية' : 'آخر تحديث ' + synced}
             </span>

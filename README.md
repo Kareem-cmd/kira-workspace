@@ -6,7 +6,7 @@ Arabic, RTL studio CRM with a React frontend for GitHub Pages and shared Postgre
 
 Open the dashboard or team page and switch between people and teams. Administrators can adjust point weights, team names and individual monthly goals in the leaderboard. Defaults are 10 points per completed task, 50 per won deal and a 100-point goal per person. The provisional teams alternate by sorted email until an administrator saves the assignments. Settings carry over each month. Changing weights recalculates the current standings.
 
-Scores reflect current record owners, active members and the Cairo calendar month. Reopening an item removes its points. Tasks completed with this version keep their completion date on edits. Older completed tasks use their last update date as an estimate. Imported deals without a close date are excluded. Teams rank by total points divided by total goals. The app reads the same records the account can already see, so roles with restricted visibility see partial rankings. This is a motivational display, unsuitable for payroll decisions.
+Scores reflect current record owners, active members and the Cairo calendar month. Reopening an item removes its points. Tasks completed with this version keep their completion date on edits. Older completed tasks use their last update date as an estimate. Imported deals without a close date are excluded. Teams rank by total points divided by total goals. Every active member gets the same monthly task and deal counts and points through the existing workspace call. The private database function uses the current settings, excludes inactive members and returns no customer data in the score summary. The record and activity lists still follow the existing role rules. The live leaderboard is unavailable if that summary is missing. The interactive tour calculates scores in memory. This is a motivational display, unsuitable for payroll decisions.
 
 The speaker control adjusts local sound volume and reduced motion. Sounds play after browser interaction. Celebrations use changes observed while the workspace is open. The tour lets you try these features without writing to the shared database.
 
@@ -29,6 +29,8 @@ If requests fail, first check [provider status](https://status.supabase.com/) an
 ### Database update (manual, independent of the Pages deployment)
 
 After finance and presence are installed, verify that `kira_private` is absent and will not be exposed in the Data API. Review and apply `supabase/migrations/20261224113454_private_rpc_boundary.sql` once on the target database. It moves five existing implementations to a private schema, preserves their membership and role checks and leaves caller-privilege entry points with the original signatures. Do not rerun the old schema scripts. Confirm the five entry points on the Security Advisor and verify access using the application. Deploying the website never applies SQL to the project.
+
+After the private schema migration, apply `supabase/migrations/20261224150813_shared_monthly_standings.sql` once before releasing the matching frontend. It retains the existing role-filtered function as an internal helper, aggregates current-month scores after the membership check, and stamps task completions in Cairo time. It does not rewrite historical records. Keep the private schema outside exposed API schemas. Verify the ranking with an active member after deployment.
 
 ### Password policy
 
