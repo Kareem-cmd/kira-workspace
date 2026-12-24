@@ -1,7 +1,7 @@
 name: Kira availability and access
 on:
   schedule:
-    - cron: '17 6,14 * * *'
+    - cron: '17 0,6,12,18 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -27,3 +27,15 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: node scripts/check-live.mjs
+      - name: Explain a persistent failure
+        if: failure()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'REPORT'
+          ## تعذّر تأكيد سلامة كيرا
+          راجع اسم الفحص الذي تعطل في سجل التشغيل. فشل الفحص وحده لا يثبت أن المشروع توقف بسبب الخمول.
+
+          1. راجع [حالة الخدمة](https://status.supabase.com/) و[لوحة مشروع كيرا](https://supabase.com/dashboard/project/gitrkvuwavgxmmpivglp).
+          2. لو المشروع في وضع Paused، اختَر Resume project بعد التأكد إنه مشروع كيرا، وانتظر اكتمال التشغيل.
+          3. لو نتيجة فحص منع الزوار غير متوقعة، راجع صلاحيات القراءة قبل إدخال بيانات جديدة.
+          4. أعد تشغيل الفحص وافتح [مساحة الفريق](https://kareem-cmd.github.io/kira-workspace/) وتأكد من المزامنة قبل تكرار أي حفظ.
+          REPORT

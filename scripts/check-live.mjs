@@ -7,6 +7,25 @@ const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || config.publishableKey;
 assert.match(db, /^https:\/\/[a-z0-9]+\.supabase\.co\/?$/);
 assert.match(key, /^sb_publishable_[a-zA-Z0-9_-]+$/);
 const site = new URL('https://kareem-cmd.github.io/kira-workspace/');
+// Retry connection failures only. A wrong access decision must never be hidden by a retry.
+async function probe(url, options = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, {
+        ...options,
+        signal: AbortSignal.timeout(15000),
+        redirect: 'error',
+        cache: 'no-store',
+      });
+      if (attempt || ![502, 503, 504].includes(res.status)) return res;
+      await res.body?.cancel();
+    } catch (e) {
+      if (attempt) throw e;
+    }
+    console.log('Transient connectivity problem. Retrying the same read once.');
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+}
 const checks = {
   async 'Published site and JavaScript'() {
     const page = await get(site);
@@ -31,30 +50,29 @@ const checks = {
     assert.equal(settings.mailer_autoconfirm, false, 'Check email verification settings');
   },
   async 'Workspace refuses guest access'() {
-    const r = await fetch(new URL('/rest/v1/rpc/kira_workspace', db), {
-      method: 'POST',
-      headers: { apikey: key, 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: AbortSignal.timeout(15000),
-      redirect: 'error',
-    });
-    if (![401, 403].includes(r.status)) {
-      await r.body?.cancel();
-      throw Error(
-        'Unexpected status for anonymous read. Expected permission denied, received ' + r.status,
-      );
-    }
-    const denied = await r.json();
-    assert.ok(denied.code === '42501', 'Expected a database permission check');
+    await deniedRead('kira_workspace');
+  },
+  async 'Finance refuses guest access'() {
+    await deniedRead('kira_finance_list');
   },
 };
-async function get(url, options = {}) {
-  const res = await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(15000),
-    redirect: 'error',
-    cache: 'no-store',
+async function deniedRead(name) {
+  const r = await probe(new URL('/rest/v1/rpc/' + name, db), {
+    method: 'POST',
+    headers: { apikey: key, 'Content-Type': 'application/json' },
+    body: '{}',
   });
+  if (![401, 403].includes(r.status)) {
+    await r.body?.cancel();
+    throw Error(
+      'Unexpected status for anonymous read. Expected permission denied, received ' + r.status,
+    );
+  }
+  const denied = await r.json();
+  assert.ok(denied.code === '42501', 'Expected a database permission check');
+}
+async function get(url, options = {}) {
+  const res = await probe(url, options);
   if (!res.ok) throw Error('HTTP ' + res.status);
   return res;
 }
