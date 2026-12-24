@@ -204,7 +204,11 @@ export default function Workspace({
   }
   async function save(p: any) {
     await mutate(p);
-    await load(true);
+    const refreshed = await load(true);
+    if (refreshed === false) {
+      toast.warning('تم الحفظ، لكن العرض لم يتحدّث بعد. لا تكرّر العملية.');
+      return;
+    }
     toast.success(tour ? 'تم التعديل في الجولة فقط' : 'تم الحفظ في مساحة كيرا');
   }
   async function quick(r: Row, patch: any) {
@@ -566,7 +570,7 @@ export default function Workspace({
             <div className="error-banner" role="alert">
               <AlertCircle size={18} />
               <span>{error}</span>
-              <button className="secondary" onClick={() => load()}>
+              <button className="secondary" onClick={() => load(!!me)}>
                 إعادة المحاولة
               </button>
               {!me && (

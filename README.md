@@ -4,15 +4,29 @@ Arabic, RTL studio CRM with a React frontend for GitHub Pages and shared Postgre
 
 ## Upgrade an existing Kira workspace
 
-The front end can deploy independently. Before enabling team presence, verify that the connected Supabase project is the existing Kira database and that the workspace functions are installed. Apply only `supabase/migrations/20261224102110_team_presence.sql` to the existing database. It adds a separate timestamp table and an authenticated function. Do not repeat the original bootstrap or create another owner.
+The front end can deploy independently. Before enabling team presence, verify that the connected Supabase project is the existing Kira database and that the workspace functions are installed. If presence is missing, apply `supabase/migrations/20261224102110_team_presence.sql` once. It adds a separate timestamp table and an authenticated function. Do not repeat the original bootstrap or create another owner.
 
 While the tab is visible, verified members send a heartbeat every 15 seconds. A member counts once across tabs. Entries expire from the displayed roster after 45 seconds without a heartbeat, plus the next refresh. The server keeps the last timestamp per account and exposes only currently active member emails to verified members. Without that migration or when the connection fails, the UI indicates unavailable presence. The app refreshes workspace records every 30 seconds while visible and after saving or returning to the page.
 
 The interactive tour is isolated in memory with fictional data and simulated presence. Leaving the tour discards changes. Production authentication and database permissions still apply to every real record. The theme choice persists on this device. Search with Ctrl/Cmd + K. Calendar reminders use Cairo dates and cover unpaid issued invoices, open opportunities, unfinished projects and open tasks.
 
+## Production verification and recovery
+
+Run `node scripts/check-live.mjs` to check the deployed Pages bundle, email confirmation and anonymous denial on the workspace read endpoint. The availability workflow runs twice daily at 06:17 and 14:17 UTC and on demand in Actions. It uses the public key only, with no account credentials. One expected anonymous 401 or 403 per run is part of this check. A green check cannot certify individual sign-ins. Review failures in GitHub Actions. Scheduled jobs on a public repository can be disabled after 60 days without repository activity.
+
+If requests fail, first check [provider status](https://status.supabase.com/) and project status. Restore a paused project from the Supabase dashboard and allow the services to finish starting. Re-run the availability workflow, open the live workspace as a member, check presence and finance as appropriate and refresh before retrying any write with an unknown outcome. Do not rerun bootstrap or reimport records to recover connectivity. The Free plan may pause low-activity projects. Monitoring is not a guarantee of availability. See the [production checklist](https://supabase.com/docs/guides/deployment/going-into-prod).
+
+### Database update (manual, independent of the Pages deployment)
+
+After finance and presence are installed, verify that `kira_private` is absent and will not be exposed in the Data API. Review and apply `supabase/migrations/20261224113454_private_rpc_boundary.sql` once on the target database. It moves five existing implementations to a private schema, preserves their membership and role checks and leaves caller-privilege entry points with the original signatures. Do not rerun the old schema scripts. Confirm the five entry points on the Security Advisor and verify access using the application. Deploying the website never applies SQL to the project.
+
+### Password policy
+
+The registration and password recovery forms require 12 or more characters and check [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords) on submit. Only a five-character digest prefix is sent for the padded lookup. The provider receives a network request from the user's IP. No account, full digest or password is sent to the lookup service. If the check fails, retry later. Existing password sign-in does not call it. This check only covers the web forms. Enable [Auth leaked password protection](https://supabase.com/docs/guides/auth/password-security) for server-side enforcement on a supported plan.
+
 ## New deployment
 
-1. Create a Supabase project. Run `supabase/migrations/202610080001_kira_workspace.sql`, then `supabase/company-finance.sql` and the presence migration above in its SQL editor.
+1. Create a Supabase project. Run `supabase/migrations/202610080001_kira_workspace.sql`, then `supabase/company-finance.sql` and the presence and private schema migrations above in its SQL editor in that order.
 2. Replace the placeholders in `supabase/bootstrap-owner.sql` with the administrator's email and name, then run it once. There is no automatic first-user administrator.
 3. Keep email confirmation enabled in Supabase Auth. Set the Site URL and allowed redirect URL to `https://Kareem-cmd.github.io/kira-workspace/`.
 4. `public-config.json` contains the linked project's public URL and publishable key. To target a different project, override them with GitHub Actions variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Never use a service-role or secret key.

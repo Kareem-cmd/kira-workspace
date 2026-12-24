@@ -16,9 +16,23 @@ export async function readWorkspace() {
 }
 export async function saveRecord(payload: unknown) {
   if (!supabase) throw Error('قاعدة البيانات غير متصلة.');
-  const { data, error } = await supabase.rpc('kira_save', { payload });
+  const { data, error } = await writeOnce('kira_save', payload);
   if (error) throw Object.assign(Error(problem(error.message)), { code: error.code });
   return data;
+}
+const uncertain = 'لم يصل تأكيد الحفظ. حدّث البيانات وتحقق من السجل قبل إعادة المحاولة لتجنب التكرار.';
+async function writeOnce(name: string, payload: unknown) {
+  if (!navigator.onLine) throw Error('اتصالك بالإنترنت مقطوع. لم يُرسل التعديل. حاول بعد رجوع الاتصال.');
+  try {
+    const result = await supabase!
+      .rpc(name, { payload })
+      .retry(false)
+      .abortSignal(AbortSignal.timeout(25000));
+    if (!result.status || result.status >= 500) throw Error(uncertain);
+    return result;
+  } catch {
+    throw Error(uncertain);
+  }
 }
 export const asset = (name: string) => import.meta.env.BASE_URL + name;
 
@@ -48,7 +62,8 @@ export async function financeRequest(
   name: string,
   payload?: unknown,
 ): Promise<{ data: any; error: { message: string } | null }> {
-  return supabase!.rpc(name, payload ? { payload } : undefined);
+  if (payload !== undefined) return writeOnce(name, payload);
+  return supabase!.rpc(name).abortSignal(AbortSignal.timeout(15000));
 }
 export const onlineStore = { readWorkspace, saveRecord, heartbeat, financeRequest };
 export type Store = typeof onlineStore;

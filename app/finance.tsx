@@ -56,10 +56,12 @@ export function Finance({
       if (error) throw error;
       setEntries(data);
       setError('');
+      return true;
     } catch (e: any) {
       if (n === serial.current) {
         setEntries([]);
         setError(problem(e.message));
+        return false;
       }
     } finally {
       if (n === serial.current) setLoading(false);
@@ -68,13 +70,15 @@ export function Finance({
   useEffect(() => {
     load();
     const refresh = () => {
-      if (!document.hidden) load();
+      if (!document.hidden && navigator.onLine) load();
     };
     const timer = setInterval(refresh, 30000);
+    window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       serial.current++;
       clearInterval(timer);
+      window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [request]);
@@ -105,7 +109,9 @@ export function Finance({
         data: d,
       });
       if (error) throw error;
-      await load();
+      const refreshed = await load();
+      if (refreshed === false)
+        setError('تم الحفظ، لكن العرض لم يتحدّث بعد. حدّث المالية ولا تكرّر العملية.');
       setEditing(undefined);
     } catch (e: any) {
       setFormError(problem(e.message));

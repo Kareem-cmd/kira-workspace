@@ -24,6 +24,7 @@ export function useWorkspace(store: Store) {
         setData(snapshot);
         setSynced(new Date().toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }));
         setError('');
+        return true;
       } catch (e: any) {
         if (id !== serial.current) return;
         if (['42501', '28000', 'PGRST301', 'PGRST303'].includes(e.code)) {
@@ -32,6 +33,7 @@ export function useWorkspace(store: Store) {
         }
         setOnline(null);
         setError(problem(e.message));
+        return false;
       } finally {
         if (id === serial.current) setLoading(false);
       }
@@ -44,6 +46,8 @@ export function useWorkspace(store: Store) {
       if (document.visibilityState === 'visible' && navigator.onLine) load(true);
     }
     function offline() {
+      serial.current++;
+      setLoading(false);
       setOnline(null);
       setError('الاتصال مقطوع. آخر بيانات معروضة قد تكون قديمة.');
     }

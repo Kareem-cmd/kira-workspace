@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { ArrowLeft, Mail, Eye, EyeOff, KeyRound, RefreshCw, Play, ShieldCheck } from 'lucide-react';
 import { problem, supabase, configured, asset, checkConnection } from '@/lib/supabase';
+import { checkNewPassword } from '@/lib/password';
 import Sculpture from './sculpture';
 import { createTour } from '@/lib/tour';
 const Workspace = lazy(() => import('./workspace'));
@@ -15,7 +16,7 @@ const descriptions = {
   login: 'سجّل دخولك لمساحة عمل كيرا.',
   signup: 'استخدم البريد اللي أضافه مدير الفريق.',
   reset: 'هنبعت لك رابط الاستعادة على بريدك.',
-  update: 'اختار كلمة مرور جديدة من ٨ حروف على الأقل.',
+  update: 'اختار عبارة طويلة وفريدة لحسابك.',
 };
 function Tour({ exit }: { exit: () => void }) {
   const [store] = useState(createTour);
@@ -67,6 +68,18 @@ export default function App() {
     };
   }, [!!session, attempt, tour]);
   useEffect(() => {
+    if (!configured || session || tour || status !== 'down') return;
+    const again = () => {
+      if (!document.hidden && navigator.onLine) retry((n) => n + 1);
+    };
+    const timer = window.setInterval(again, 30000);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [status, !!session, tour]);
+  useEffect(() => {
     if (!supabase) {
       setLoading(false);
       return;
@@ -97,6 +110,7 @@ export default function App() {
     setNotice('');
     try {
       const redirect = location.origin + import.meta.env.BASE_URL;
+      if (mode === 'signup' || mode === 'update') await checkNewPassword(password);
       let result;
       if (mode === 'signup')
         result = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
@@ -153,6 +167,7 @@ export default function App() {
       </Suspense>
     );
   function switchTo(next: typeof mode) {
+    if (busy) return;
     setMode(next);
     setError('');
     setNotice('');
@@ -174,7 +189,7 @@ export default function App() {
               ? 'الخادم متصل'
               : status === 'checking'
                 ? 'جارٍ فحص الاتصال'
-                : 'تعذّر الاتصال بالخادم'}
+                : 'تعذّر الاتصال، هنعيد الفحص تلقائيًا'}
           {status === 'down' && (
             <button type="button" onClick={() => retry((n) => n + 1)} aria-label="إعادة فحص الاتصال">
               <RefreshCw size={15} />
@@ -228,7 +243,7 @@ export default function App() {
                     type={show ? 'text' : 'password'}
                     placeholder="••••••••"
                     required
-                    minLength={mode === 'login' ? 1 : 8}
+                    minLength={mode === 'login' ? 1 : 12}
                     dir="ltr"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -242,6 +257,12 @@ export default function App() {
                   </button>
                 </span>
               </div>
+            )}
+            {(mode === 'signup' || mode === 'update') && (
+              <small className="text-sm leading-relaxed">
+                ١٢ حرفًا على الأقل. عند الحفظ نرسل أول ٥ رموز من بصمة كلمة المرور فقط إلى Pwned Passwords
+                لفحص التسريبات.
+              </small>
             )}
             {error && (
               <div className="gate-error" role="alert">

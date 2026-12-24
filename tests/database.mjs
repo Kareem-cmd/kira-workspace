@@ -12,10 +12,60 @@ const sql = (
   )
 ).replace('create extension if not exists pgcrypto;', '');
 await db.exec(sql);
+for (const migration of [
+  'supabase/company-finance.sql',
+  'supabase/migrations/20261224102110_team_presence.sql',
+  'supabase/migrations/20261224113454_private_rpc_boundary.sql',
+]) {
+  await db.exec(await fs.readFile(new URL('../' + migration, import.meta.url), 'utf8'));
+}
+const rpcNames = [
+  'kira_workspace()',
+  'kira_save(jsonb)',
+  'kira_finance_list()',
+  'kira_finance_save(jsonb)',
+  'kira_heartbeat()',
+];
+for (const name of rpcNames) {
+  const check = await db.query(
+    `select prosecdef,has_function_privilege('anon',oid,'EXECUTE') as guest,
+ has_function_privilege('authenticated',oid,'EXECUTE') as member from pg_proc where oid=$1::regprocedure`,
+    ['public.' + name],
+  );
+  assert.deepEqual(check.rows, [{ prosecdef: false, guest: false, member: true }]);
+}
+assert.deepEqual(
+  (
+    await db.query(
+      "select has_schema_privilege('anon','kira_private','USAGE') as guest,has_schema_privilege('authenticated','kira_private','CREATE') as writes",
+    )
+  ).rows,
+  [{ guest: false, writes: false }],
+);
+for (const role of ['anon', 'authenticated']) {
+  await db.exec('set role ' + role);
+  for (const tbl of ['members', 'records', 'activities', 'finance', 'presence']) {
+    await assert.rejects(() => db.query('select * from public.kira_' + tbl), /permission denied/);
+  }
+  for (const f of rpcNames) {
+    const query = f.replace('(jsonb)', "('{}'::jsonb)");
+    await assert.rejects(
+      () => db.query('select public.' + query),
+      role === 'anon' ? /permission denied/ : /سجل الدخول/,
+    );
+    if (role === 'anon')
+      await assert.rejects(() => db.query('select kira_private.' + query), /permission denied/);
+  }
+  await db.exec('reset role');
+}
+console.log(
+  'PASS: all 5 exposed functions use caller privileges, anonymous/schema/direct-table access denied, signed-out requests rejected.',
+);
 const ids = {
   admin: '00000000-0000-4000-8000-000000000001',
   sales: '00000000-0000-4000-8000-000000000002',
   delivery: '00000000-0000-4000-8000-000000000003',
+  finance: '00000000-0000-4000-8000-000000000005',
   outsider: '00000000-0000-4000-8000-000000000004',
 };
 for (const [role, id] of Object.entries(ids)) {
@@ -147,7 +197,6 @@ console.log(
   `PASS: ${count} database checks — permissions, outsider denial, direct-access denial, document snapshots, immutable documents, payment limits, validation, concurrency versions and historical imports.`,
 );
 await db.exec('reset role');
-await db.exec(await fs.readFile(new URL('../supabase/company-finance.sql', import.meta.url), 'utf8'));
 const financeSave = async (data, extra = {}) =>
   (await db.query('select public.kira_finance_save($1::jsonb) id', [JSON.stringify({ data, ...extra })]))
     .rows[0].id;
@@ -187,12 +236,7 @@ console.log(
   'PASS: finance access controls, required payroll fields, dates, amounts, and concurrent edit protection.',
 );
 await db.exec('reset role');
-await db.exec(
-  await fs.readFile(
-    new URL('../supabase/migrations/20261224102110_team_presence.sql', import.meta.url),
-    'utf8',
-  ),
-);
+
 const beat = async () => (await db.query('select public.kira_heartbeat() as result')).rows[0].result;
 await db.exec('set role anon');
 await rejects(beat, /permission denied/);
@@ -214,6 +258,46 @@ await as('admin');
 assert.deepEqual(await beat(), [owner]);
 console.log(
   'PASS: verified presence, duplicate tabs, expiry, disabled accounts and denied direct access.',
+);
+await db.exec("reset role; update public.kira_members set active=true where role='sales'");
+await as('finance');
+assert.equal((await state()).me.role, 'finance');
+assert.equal((await financeList()).length, 1);
+await financeSave({ ...expense, kind: 'salary', employee: 'QA' });
+assert.equal((await financeList()).length, 2);
+await rejects(() => save('deal', { title: 'test' }, c.id), /غير مسموح/);
+await as('delivery');
+await save('project', { title: 'تسليم', status: 'قيد التنفيذ' }, c.id);
+await rejects(() => save('deal', {}, c.id), /غير مسموح/);
+await as('sales');
+const lead = await save('client', { name: 'عمل تجريبي', status: 'محتمل' });
+const deal = await save('deal', { title: 'عرض', value: 2000, currency: 'EGP', stage: 'جديد' }, lead.id);
+const opened = (await state()).rows.find((r) => r.id === deal.id);
+await as('admin');
+const changed = { ...opened.data, stage: 'مؤهل' };
+await save('deal', changed, lead.id, {
+  id: deal.id,
+  version: opened.version,
+  owner: 'sales@example.test',
+});
+await as('sales');
+await rejects(
+  () =>
+    save('deal', { ...opened.data, stage: 'تفاوض' }, lead.id, { id: deal.id, version: opened.version }),
+  /عدّل شخص آخر/,
+);
+assert.equal((await state()).rows.find((r) => r.id === deal.id).data.stage, 'مؤهل');
+await as('outsider');
+for (const name of rpcNames)
+  await rejects(() => db.query('select public.' + name.replace('(jsonb)', "('{}'::jsonb)")), /غير مضاف/);
+await db.exec(
+  "reset role; update auth.users set email_confirmed_at=null where email='sales@example.test'",
+);
+await as('sales');
+await rejects(state, /أكد بريدك/);
+await rejects(beat, /أكد بريدك/);
+console.log(
+  'PASS: all 4 roles exercise permitted writes, cross-session conflicts, outsider and unconfirmed access denied.',
 );
 await db.close();
 const { financeSummary } = await import('../lib/finance.ts');
@@ -276,5 +360,39 @@ console.log(
   await assert.rejects(() => first.saveRecord({ action: 'member' }), /الحساب الفعلي/);
   console.log(
     'PASS: interactive tour isolation, simulated roster, activity dates, reset and member controls.',
+  );
+}
+
+{
+  const { checkNewPassword } = await import('../lib/password.ts');
+  const sample = 'Synthetic-only test phrase ✓';
+  const digest = Buffer.from(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(sample)))
+    .toString('hex')
+    .toUpperCase();
+  let attempts = 0;
+  const mock =
+    (body, status = 200) =>
+    async (url, options) => {
+      attempts++;
+      assert.equal(url, 'https://api.pwnedpasswords.com/range/' + digest.slice(0, 5));
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.referrerPolicy, 'no-referrer');
+      assert.equal(options.cache, 'no-store');
+      assert.deepEqual(options.headers, { 'Add-Padding': 'true' });
+      assert.equal(options.body, undefined);
+      return new Response(body, { status });
+    };
+  await assert.rejects(() => checkNewPassword('abc', mock('')), /١٢/);
+  assert.equal(attempts, 0);
+  const tail = digest.slice(5);
+  await assert.rejects(
+    () => checkNewPassword(sample, mock('0'.repeat(35) + ':0\r\n' + tail + ':8\r\n')),
+    /تسريبات/,
+  );
+  await checkNewPassword(sample, mock(tail + ':0\n' + '0'.repeat(35) + ':8'));
+  await assert.rejects(() => checkNewPassword(sample, mock('', 503)), /تعذّر فحص/);
+  await assert.rejects(() => checkNewPassword(sample, mock('<html>')), /تعذّر فحص/);
+  console.log(
+    'PASS: new password privacy, minimum length, leaked value, padding, unavailable and invalid provider responses.',
   );
 }
