@@ -65,7 +65,13 @@ export function Field({
     </label>
   );
 }
-export type Edit = { kind: Kind | 'member'; row?: any; clientId?: string; data?: any };
+export type Edit = {
+  kind: Kind | 'member';
+  row?: any;
+  clientId?: string;
+  data?: any;
+  onSaved?: () => void;
+};
 const defaults: any = {
   client: {
     name: '',
@@ -124,7 +130,7 @@ const defaults: any = {
 const labels: any = {
   client: 'عميل',
   deal: 'فرصة',
-  task: 'متابعة',
+  task: 'مهمة',
   project: 'مشروع',
   document: 'مستند',
   note: 'تواصل',
@@ -192,7 +198,7 @@ export function Editor({
       setError('البريد ده موجود بالفعل. عدّل بيانات العضو أو أعد إرسال الدعوة من جدول الفريق.');
       return;
     }
-    if (!['client', 'settings', 'member', 'service'].includes(k) && !clientId) {
+    if (!['client', 'settings', 'member', 'service', 'task'].includes(k) && !clientId) {
       setError('اختر العميل أولًا.');
       return;
     }
@@ -222,11 +228,12 @@ export function Editor({
               kind: k,
               id: edit.row?.id,
               version: edit.row?.version,
-              owner,
+              owner: k === 'task' && !clientId ? edit.row?.owner || me.email : owner,
               clientId,
               data: { ...d, ...(k === 'document' ? { status: issue ? 'صادر' : 'مسودة' } : {}) },
             },
       );
+      edit.onSaved?.();
       onClose();
     } catch (e: any) {
       setError(e.message);
@@ -242,9 +249,13 @@ export function Editor({
             {edit.row ? 'تعديل' : 'إضافة'} {labels[k]}
           </DialogTitle>
           <DialogDescription>
-            {k === 'document'
-              ? 'راجع التفاصيل. الإصدار يحفظ نسخة ثابتة من المستند وبيانات الطرفين.'
-              : 'التفاصيل الصحيحة بتسهّل الخطوة القادمة.'}
+            {k === 'task'
+              ? clientId
+                ? 'متابعة مرتبطة بالعميل. ' + (rows.find((r) => r.id === clientId)?.data.name || '')
+                : 'مهمة بدون عميل. تفاصيلها متاحة لصاحب المهمة والمدير فقط.'
+              : k === 'document'
+                ? 'راجع التفاصيل. الإصدار يحفظ نسخة ثابتة من المستند وبيانات الطرفين.'
+                : 'التفاصيل الصحيحة بتسهّل الخطوة القادمة.'}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -255,48 +266,51 @@ export function Editor({
         >
           <fieldset disabled={busy}>
             <div className="form-grid">
-              {!['client', 'service', 'settings', 'member'].includes(k) && (
-                <Field label="العميل">
-                  <Pick
-                    label="العميل"
-                    value={clientId}
-                    onChange={(id) => {
-                      if (id === clientId) return;
-                      setClient(id);
-                      setD((current: any) => ({
-                        ...current,
-                        ...(k === 'task'
-                          ? { projectId: '' }
-                          : k === 'payment'
-                            ? { documentId: '', amount: 0 }
-                            : k === 'project'
-                              ? { dealId: '' }
-                              : k === 'document'
-                                ? { dealId: '', sourceId: '' }
-                                : {}),
-                      }));
-                    }}
-                    options={[
-                      { value: '', label: 'اختر العميل' },
-                      ...rows
-                        .filter((r) => r.kind === 'client')
-                        .map((r) => ({ value: r.id, label: r.data.name })),
-                    ]}
-                  />
-                </Field>
-              )}
-              {me.role === 'admin' && !['member', 'settings', 'payment'].includes(k) && (
-                <Field label="المسؤول">
-                  <Pick
-                    label="المسؤول"
-                    value={owner}
-                    onChange={setOwner}
-                    options={members
-                      .filter((m) => m.active)
-                      .map((m) => ({ value: m.email, label: m.name }))}
-                  />
-                </Field>
-              )}
+              {!['client', 'service', 'settings', 'member'].includes(k) &&
+                (k !== 'task' || (!edit.row && me.role !== 'finance')) && (
+                  <Field label="العميل">
+                    <Pick
+                      label="العميل"
+                      value={clientId}
+                      onChange={(id) => {
+                        if (id === clientId) return;
+                        setClient(id);
+                        setD((current: any) => ({
+                          ...current,
+                          ...(k === 'task'
+                            ? { projectId: '' }
+                            : k === 'payment'
+                              ? { documentId: '', amount: 0 }
+                              : k === 'project'
+                                ? { dealId: '' }
+                                : k === 'document'
+                                  ? { dealId: '', sourceId: '' }
+                                  : {}),
+                        }));
+                      }}
+                      options={[
+                        { value: '', label: k === 'task' ? 'مهمة عادية بدون عميل' : 'اختر العميل' },
+                        ...rows
+                          .filter((r) => r.kind === 'client')
+                          .map((r) => ({ value: r.id, label: r.data.name })),
+                      ]}
+                    />
+                  </Field>
+                )}
+              {me.role === 'admin' &&
+                (k !== 'task' || !!clientId) &&
+                !['member', 'settings', 'payment'].includes(k) && (
+                  <Field label="المسؤول">
+                    <Pick
+                      label="المسؤول"
+                      value={owner}
+                      onChange={setOwner}
+                      options={members
+                        .filter((m) => m.active)
+                        .map((m) => ({ value: m.email, label: m.name }))}
+                    />
+                  </Field>
+                )}
               {k === 'client' && (
                 <>
                   {input('name', 'اسم الشركة / العميل *')}
@@ -323,16 +337,17 @@ export function Editor({
               )}
               {k === 'task' && (
                 <>
-                  {input('title', 'المتابعة المطلوبة *')}
+                  {input('title', 'عنوان المهمة *')}
                   {input('due', 'الموعد', 'date')}
                   {select('priority', 'الأولوية', ['عادية', 'عاجلة'])}
                   {select('status', 'الحالة', ['مفتوحة', 'مكتملة'])}
-                  {select('projectId', 'المشروع', [
-                    { value: '', label: 'بدون مشروع' },
-                    ...rows
-                      .filter((r) => r.kind === 'project' && r.clientId === clientId)
-                      .map((r) => ({ value: r.id, label: r.data.title })),
-                  ])}
+                  {clientId &&
+                    select('projectId', 'المشروع', [
+                      { value: '', label: 'بدون مشروع' },
+                      ...rows
+                        .filter((r) => r.kind === 'project' && r.clientId === clientId)
+                        .map((r) => ({ value: r.id, label: r.data.title })),
+                    ])}
                   {area('notes', 'التفاصيل')}
                 </>
               )}

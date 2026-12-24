@@ -30,8 +30,9 @@ export function Focus({ rows, me, due, name, open, drill, go, addTask, mine, bus
   const first = remaining ? plan[0] : deadline;
   const canFinish =
     first?.kind === 'task' &&
-    canWrite(me.role, 'task') &&
-    (me.role !== 'sales' || first.owner === me.email);
+    (first.clientId
+      ? canWrite(me.role, 'task') && (me.role !== 'sales' || first.owner === me.email)
+      : me.role === 'admin' || first.owner === me.email);
   const [reward, celebrate] = useState(false);
   const last = useRef({
     week,
@@ -87,7 +88,7 @@ export function Focus({ rows, me, due, name, open, drill, go, addTask, mine, bus
           : first.data.due === today
             ? 'اليوم'
             : first.data.due.slice(5).split('-').reverse().join('/'),
-        name(first.clientId),
+        first.clientId ? name(first.clientId) : first.owner === me.email ? 'مهمة عادية' : 'مهمة للفريق',
         (first.kind === 'deal' && first.data.nextAction) || first.data.title,
       ]
         .filter(Boolean)
@@ -95,7 +96,7 @@ export function Focus({ rows, me, due, name, open, drill, go, addTask, mine, bus
     : isClear
       ? 'خد نفس وراجع إنجازك.'
       : create
-        ? 'مفيش متابعات مستحقة. حدّد ميعاد التواصل مع عميلك الجاي.'
+        ? 'مفيش مهام مستحقة. أضف مهمة أو متابعة لعميل.'
         : hasClients
           ? 'مفيش مواعيد معلّقة. راجع جدول العمل.'
           : 'بداية جديدة مع أول عميل.';
@@ -137,7 +138,7 @@ export function Focus({ rows, me, due, name, open, drill, go, addTask, mine, bus
               title={caption}
             >
               <Check size={16} />
-              إتمام المتابعة
+              {first.clientId ? 'إتمام المتابعة' : 'إتمام المهمة'}
             </button>
           ) : (
             <button

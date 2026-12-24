@@ -203,7 +203,7 @@ export function createTour() {
     async saveRecord(p: any) {
       if (!p.kind || p.action) throw Error('إدارة الأعضاء متاحة في الحساب الفعلي فقط.');
       const kind: Row['kind'] = p.kind;
-      if (!['client', 'settings', 'service'].includes(kind) && !p.clientId)
+      if (!['client', 'settings', 'service', 'task'].includes(kind) && !p.clientId)
         throw Error('اختر عميلًا أولًا.');
       const check = schemas[kind].safeParse(p.data);
       if (!check.success) throw Error('راجع الحقول المطلوبة والقيم المُدخلة.');
@@ -233,22 +233,27 @@ export function createTour() {
           throw Error('راجع الفاتورة والمبلغ المتبقي.');
       }
       if (kind === 'document' && data.status === 'صادر') data.number = 'DEMO-' + rows.length;
+      const personal = kind === 'task' && !p.clientId;
+      if (personal && data.projectId) throw Error('المشروع يحتاج إلى عميل.');
+      if (p.id && kind === 'task' && rows.find((r) => r.id === p.id)?.clientId !== (p.clientId || ''))
+        throw Error('لا يمكن نقل المهمة.');
       const id = p.id || insert(kind, data, p.clientId);
       const r = rows.find((x) => x.id === id)!;
       Object.assign(r, {
         data,
-        owner: p.owner || me.email,
+        owner: personal ? (p.id ? r.owner : me.email) : p.owner || me.email,
         clientId: p.clientId || '',
         version: r.version + 1,
         updatedAt: stamp(),
       });
-      activities.unshift({
-        id: crypto.randomUUID(),
-        actor: me.email,
-        message: 'حفظ ' + (data.title || data.name || 'سجل'),
-        createdAt: stamp(),
-        clientId: kind === 'client' ? id : r.clientId,
-      });
+      if (!personal)
+        activities.unshift({
+          id: crypto.randomUUID(),
+          actor: me.email,
+          message: 'حفظ ' + (data.title || data.name || 'سجل'),
+          createdAt: stamp(),
+          clientId: kind === 'client' ? id : r.clientId,
+        });
       return { id };
     },
     async financeRequest(name: string, p?: any) {

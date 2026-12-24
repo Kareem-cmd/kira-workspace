@@ -86,3 +86,7 @@ Sales cards support drag-and-drop, a touch drag handle, and an accessible stage 
 ## Font licensing
 
 Cairo is distributed under the SIL Open Font License; the license is included in `public`.
+
+## Standalone tasks
+
+Apply `supabase/migrations/20261224161845_standalone_tasks.sql` once after shared monthly standings. Every active, verified member can add a task without a client from the dashboard or the tasks page. Quick entry uses today's date in Cairo. The editor accepts an optional date, priority and notes. Standalone tasks are visible and editable by their owner and admins. Ownership and client linkage are fixed when created. These tasks do not publish their titles in the shared activity feed. Completions count under the existing team scoring rules, so members can award themselves task points by completing their own work. Client-related permissions are unchanged.

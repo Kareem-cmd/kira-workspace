@@ -1,0 +1,96 @@
+.panel.my-tasks {
+  margin-bottom: 20px;
+  gap: 0;
+}
+.my-tasks .slab-title {
+  flex-wrap: wrap;
+}
+.my-tasks h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.my-tasks h2 svg {
+  color: var(--ink);
+}
+.my-tasks form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.my-tasks form input {
+  flex: 1 1 13rem;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-size: 14px;
+  outline-offset: 2px;
+}
+.my-tasks form input:focus-visible {
+  outline: 2px solid var(--ink);
+}
+.my-tasks form button {
+  min-height: 42px;
+  justify-content: center;
+}
+.my-tasks form button:disabled {
+  opacity: 0.55;
+}
+.my-tasks .task-help {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 9px;
+}
+.my-tasks .task-row {
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  transition: background 0.18s;
+}
+.my-tasks .task-row:first-child {
+  margin-top: 12px;
+}
+.my-tasks .task-text small {
+  display: none;
+}
+.my-tasks .task-check {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+}
+.my-tasks .task-check:hover {
+  box-shadow: 0 0 0 5px var(--tint);
+}
+.my-tasks .task-check.done + .task-text b {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.my-tasks .task-text:hover b {
+  color: var(--ink);
+}
+@media (max-width: 620px) {
+  .panel.my-tasks {
+    margin-bottom: 14px;
+    padding: 16px;
+  }
+  .my-tasks .segment button {
+    padding: 5px 8px;
+  }
+  .my-tasks form input {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+  .my-tasks form button {
+    flex: 1;
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+  .my-tasks .task-text {
+    min-width: 46%;
+  }
+}

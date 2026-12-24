@@ -17,6 +17,7 @@ for (const migration of [
   'supabase/migrations/20261224102110_team_presence.sql',
   'supabase/migrations/20261224113454_private_rpc_boundary.sql',
   'supabase/migrations/20261224150813_shared_monthly_standings.sql',
+  'supabase/migrations/20261224161845_standalone_tasks.sql',
 ]) {
   await db.exec(await fs.readFile(new URL('../' + migration, import.meta.url), 'utf8'));
 }
@@ -397,6 +398,65 @@ console.log(
     'PASS: shared goals, admin-only editing, preserved studio settings and task completion date.',
   );
 }
+{
+  const data = {
+    title: 'Standalone memo',
+    status: 'مفتوحة',
+    priority: 'عادية',
+    due: '',
+    notes: 'Only me and admin',
+  };
+  await as('sales');
+  await rejects(() => save('task', data), /أكد بريدك/);
+  await db.exec(
+    "reset role; update auth.users set email_confirmed_at=now() where email='sales@example.test'",
+  );
+  await as('outsider');
+  await rejects(() => save('task', data), /غير مضاف/);
+  const created = {};
+  for (const role of ['admin', 'sales', 'delivery', 'finance']) {
+    await as(role);
+    const email = role + '@example.test';
+    const score = async () => (await state()).scores.totals.find((r) => r.email === email).points;
+    const before = await score();
+    const { id } = await save('task', { ...data, title: role + ' ' + data.title });
+    created[role] = id;
+    const get = async () => (await state()).rows.find((r) => r.id === id);
+    assert.equal((await get()).owner, email);
+    assert.equal((await get()).clientId, '');
+    const done = { ...data, status: 'مكتملة', completedOn: '2000-01-01' };
+    await save('task', done, '', { id, version: 1 });
+    assert.notEqual((await get()).data.completedOn, '2000-01-01');
+    assert.equal(await score(), before + 12);
+    await rejects(() => save('task', data, '', { id, version: 1 }), /تم تعديل/);
+    await save('task', done, '', { id, version: 2 });
+    assert.equal(await score(), before + 12);
+    await save('task', data, '', { id, version: 3 });
+    assert.equal(await score(), before);
+    await rejects(() => save('task', { ...data, projectId: c.id }), /المشروع/);
+    await rejects(() => save('task', { ...data, title: '  ' }), /العنوان/);
+    await rejects(() => db.query("select kira_private.save_linked('{}')"), /permission denied/);
+  }
+  for (const role of ['sales', 'delivery', 'finance', 'admin']) {
+    await as(role);
+    const snapshot = await state();
+    const mine = snapshot.rows.filter((r) => r.kind === 'task' && !r.clientId);
+    assert.equal(mine.length, role === 'admin' ? 4 : 1);
+    assert.doesNotMatch(JSON.stringify(snapshot.activities), /Standalone memo/);
+    if (role !== 'admin') {
+      assert.equal(mine[0].id, created[role]);
+      await rejects(() => save('task', data, '', { id: created.admin, version: 4 }), /غير مسموح/);
+    }
+    if (role === 'finance') await rejects(() => save('task', data, c.id), /غير مسموح/);
+  }
+  await rejects(() => save('task', data, '', { id: task.id, version: 2 }), /غير مسموح/);
+  await rejects(() => save('task', data, c.id, { id: created.admin, version: 4 }), /نقل السجل/);
+  await save('task', data, '', { id: created.finance, version: 4 });
+  assert.equal((await state()).rows.find((r) => r.id === created.finance).owner, 'finance@example.test');
+  console.log(
+    'PASS: standalone tasks, four roles, visibility, ownership, version and link checks, points and reopening.',
+  );
+}
 await db.close();
 const { financeSummary } = await import('../lib/finance.ts');
 const fr = (kind, amount, status = 'pending', currency = 'EGP', date = '2026-10-01', paidDate = '') => ({
@@ -444,8 +504,15 @@ console.log(
 {
   const { createTour } = await import('../lib/tour.ts');
   const first = createTour();
+  const plain = await first.saveRecord({
+    kind: 'task',
+    clientId: '',
+    data: { title: 'مهمة تجريبية', status: 'مفتوحة', priority: 'عادية' },
+  });
   const copy = await first.readWorkspace();
-  const task = copy.rows.find((r) => r.kind === 'task');
+  assert.equal(copy.rows.find((r) => r.id === plain.id).owner, copy.me.email);
+  assert.equal(copy.rows.find((r) => r.id === plain.id).clientId, '');
+  const task = copy.rows.find((r) => r.kind === 'task' && r.clientId);
   await first.saveRecord({ ...task, data: { ...task.data, status: 'مكتملة' } });
   assert.equal((await first.readWorkspace()).rows.find((r) => r.id === task.id).data.status, 'مكتملة');
   assert.equal(

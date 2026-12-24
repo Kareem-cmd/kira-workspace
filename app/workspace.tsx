@@ -44,6 +44,7 @@ import { Editor, Pick, type Edit } from './editor';
 import { day, stages, roles, docKinds, totals, money, canWrite, type Row, type Kind } from '@/lib/model';
 import { DocumentPreview } from './document-preview';
 import { importLegacy } from '@/lib/import-legacy';
+import { MyTasks } from './my-tasks';
 import { Finance } from './finance';
 import { ThemePicker, Overview, Status, Finder, matches, labels } from './enhancements';
 import { useWorkspace } from './use-workspace';
@@ -163,7 +164,10 @@ export default function Workspace({
       />
     ) : null;
   const canEdit = (r: Row) =>
-    allowed(r.kind) && (me?.role !== 'sales' || (r.owner === me?.email && r.data.docKind !== 'invoice'));
+    r.kind === 'task' && !r.clientId
+      ? !!me && (r.owner === me.email || me.role === 'admin')
+      : allowed(r.kind) &&
+        (me?.role !== 'sales' || (r.owner === me?.email && r.data.docKind !== 'invoice'));
   const visible = (i: number) =>
     me &&
     (i !== 6 || me.role === 'admin') &&
@@ -317,7 +321,7 @@ export default function Workspace({
     if (p.kind === 'task' && p.id && p.version && p.data.status === 'مكتملة' && quickCompletion) {
       const back = { ...p, version: p.version + 1, data: { ...p.data, status: 'مفتوحة' } };
       delete back.quickCompletion;
-      toast.success(tour ? 'اكتملت المتابعة في الجولة' : 'اكتملت المتابعة', {
+      toast.success((p.clientId ? 'اكتملت المتابعة' : 'اكتملت المهمة') + (tour ? ' في الجولة' : ''), {
         duration: 6500,
         action: {
           label: 'تراجع',
@@ -445,7 +449,13 @@ export default function Workspace({
           <div className="task-row" key={r.id}>
             <button
               className={'task-check ' + (r.data.status === 'مكتملة' ? 'done' : '')}
-              aria-label={r.data.status === 'مكتملة' ? 'إعادة فتح المتابعة' : 'إتمام المتابعة'}
+              aria-label={
+                r.clientId
+                  ? r.data.status === 'مكتملة'
+                    ? 'إعادة فتح المتابعة'
+                    : 'إتمام المتابعة'
+                  : (r.data.status === 'مكتملة' ? 'إعادة فتح المهمة ' : 'إتمام المهمة ') + r.data.title
+              }
               disabled={!canEdit(r) || busy}
               onClick={() => quick(r, { status: r.data.status === 'مكتملة' ? 'مفتوحة' : 'مكتملة' })}
             >
@@ -454,7 +464,7 @@ export default function Workspace({
             <button className="task-text" onClick={() => openDetail(r)}>
               <b>{r.data.title}</b>
               <small>
-                {clientName(r.clientId)} · {ownerName(r.owner)}
+                {r.clientId ? clientName(r.clientId) : 'مهمة عادية'} · {ownerName(r.owner)}
               </small>
             </button>
             <span
@@ -535,7 +545,7 @@ export default function Workspace({
   }
   const headerAction =
     page === 8 || (page === 0 && !allowed('client') && allowed('task'))
-      ? ['task', 'متابعة جديدة']
+      ? ['task', 'مهمة جديدة']
       : page === 0 && !allowed('client')
         ? ['document', 'إنشاء مستند']
         : page === 0 || page === 1
@@ -761,7 +771,7 @@ export default function Workspace({
                     !(tour && page === 5) &&
                     (headerAction[0] === 'member'
                       ? me.role === 'admin'
-                      : allowed(headerAction[0] as Kind)) && (
+                      : headerAction[0] === 'task' || allowed(headerAction[0] as Kind)) && (
                       <button
                         className="primary"
                         onClick={() =>
@@ -793,6 +803,29 @@ export default function Workspace({
                     tour={tour}
                     busy={busy}
                     addTask={() => add('task')}
+                    myTasks={
+                      <MyTasks
+                        rows={tasks.filter((r) => !r.clientId && r.owner === me.email)}
+                        busy={busy}
+                        renderList={taskList}
+                        create={async (title) =>
+                          save({
+                            kind: 'task',
+                            clientId: '',
+                            owner: me.email,
+                            data: {
+                              title,
+                              due: day(),
+                              priority: 'عادية',
+                              status: 'مفتوحة',
+                              notes: '',
+                              projectId: '',
+                            },
+                          })
+                        }
+                        more={(title, onSaved) => setEdit({ kind: 'task', data: { title }, onSaved })}
+                      />
+                    }
                     toggle={(r) => quick(r, { status: 'مكتملة' })}
                   />
                 )}
@@ -805,7 +838,8 @@ export default function Workspace({
                           value={filter}
                           onChange={setFilter}
                           options={[
-                            { value: '', label: 'كل المتابعات' },
+                            { value: '', label: 'كل المهام والمتابعات' },
+                            'بدون عميل',
                             'مفتوحة',
                             'متأخرة',
                             'اليوم',
@@ -829,6 +863,7 @@ export default function Workspace({
                           .filter(
                             (r) =>
                               !filter ||
+                              (filter === 'بدون عميل' && !r.clientId) ||
                               r.data.status === filter ||
                               (r.data.status !== 'مكتملة' &&
                                 ((filter === 'متأخرة' && r.data.due && r.data.due < today) ||
@@ -1418,7 +1453,7 @@ export default function Workspace({
               close={() => find(false)}
               rows={rows}
               name={clientName}
-              allow={allowed}
+              allow={(k) => k === 'task' || allowed(k)}
               add={add}
               open={openDetail}
             />
@@ -1618,7 +1653,10 @@ export default function Workspace({
                           <b>
                             {r.data.name || r.data.title}
                             <small className="cell-sub">
-                              {labels[r.kind]} {r.clientId ? ' · ' + clientName(r.clientId) : ''}{' '}
+                              {r.kind === 'task' && !r.clientId
+                                ? 'مهمة عادية · ' + ownerName(r.owner)
+                                : labels[r.kind]}{' '}
+                              {r.clientId ? ' · ' + clientName(r.clientId) : ''}{' '}
                               {r.data.due ? ' · ' + r.data.due : ''}
                             </small>
                           </b>

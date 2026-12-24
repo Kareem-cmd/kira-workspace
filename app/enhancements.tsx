@@ -105,7 +105,7 @@ export const labels: Partial<Record<Kind, string>> = {
   client: 'عميل',
   deal: 'فرصة',
   project: 'مشروع',
-  task: 'متابعة',
+  task: 'مهمة',
   document: 'مستند',
   note: 'تواصل',
 };
@@ -205,7 +205,12 @@ export function Finder({
               <b>
                 {r.data.name || r.data.title}
                 <small>
-                  {r.kind === 'client' ? r.data.industry : name(r.clientId)} {r.data.number}
+                  {r.kind === 'client'
+                    ? r.data.industry
+                    : r.kind === 'task' && !r.clientId
+                      ? 'مهمة عادية'
+                      : name(r.clientId)}{' '}
+                  {r.data.number}
                 </small>
               </b>
               <ArrowUpLeft size={16} />
@@ -389,6 +394,7 @@ export function Overview({
   tour,
   toggle,
   addTask,
+  myTasks,
   leaderboard,
   busy,
 }: {
@@ -407,6 +413,7 @@ export function Overview({
   tour: boolean;
   toggle: (r: Row) => void;
   addTask: () => void;
+  myTasks: React.ReactNode;
   leaderboard: React.ReactNode;
   busy: boolean;
 }) {
@@ -483,6 +490,7 @@ export function Overview({
         busy={busy}
         toggle={toggle}
       />
+      {myTasks}
       <div className="scorecards" style={{ '--count': cards.length } as React.CSSProperties}>
         {cards.map(({ title, list, part, detail, icon: Icon }, i) => (
           <button
@@ -536,8 +544,9 @@ export function Overview({
               const Icon = icons[r.kind] || Clock3;
               const task =
                 r.kind === 'task' &&
-                me.role !== 'finance' &&
-                (me.role !== 'sales' || r.owner === me.email);
+                (r.clientId
+                  ? me.role !== 'finance' && (me.role !== 'sales' || r.owner === me.email)
+                  : me.role === 'admin' || r.owner === me.email);
               return (
                 <div className="agenda-row" key={r.id}>
                   {task ? (
@@ -555,7 +564,9 @@ export function Overview({
                   <button onClick={() => open(r)}>
                     <b>{(r.kind === 'deal' && r.data.nextAction) || r.data.title}</b>
                     <small>
-                      {labels[r.kind]} · {name(r.clientId)}
+                      {r.kind === 'task' && !r.clientId
+                        ? 'مهمة عادية · ' + (members.find((m) => m.email === r.owner)?.name || r.owner)
+                        : labels[r.kind] + ' · ' + name(r.clientId)}
                     </small>
                   </button>
                   <time className={late(r) ? 'over' : r.data.due === today ? 'today' : ''}>
