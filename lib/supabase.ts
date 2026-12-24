@@ -1,7 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
+import { invitationCallback, inviteStatus, type InviteResult } from './invitations';
 import config from '../public-config.json';
 const url = import.meta.env.VITE_SUPABASE_URL || config.url;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || config.publishableKey;
+// The auth client clears the fragment when it consumes the link.
+const callback = invitationCallback(window.location.hash, window.location.search);
+export function acceptInviteSession(access?: string) {
+  if (!callback.token) return callback.broken ? 'expired' : null;
+  if (access === callback.token) {
+    callback.token = null;
+    return 'invite';
+  }
+  return 'expired';
+}
 export const configured = !!url && !!key;
 export const supabase = configured
   ? createClient(url, key, {
@@ -67,3 +78,17 @@ export async function financeRequest(
 }
 export const onlineStore = { readWorkspace, saveRecord, heartbeat, financeRequest };
 export type Store = typeof onlineStore;
+
+export async function sendInvitation(email: string): Promise<InviteResult> {
+  if (!supabase) return 'unavailable';
+  try {
+    const { data, error } = await supabase.functions.invoke('kira-invite', {
+      body: { email },
+      signal: AbortSignal.timeout(35000),
+    });
+    if (error) return [401, 403].includes(error.context?.status) ? 'denied' : 'unavailable';
+    return inviteStatus(data?.status);
+  } catch {
+    return 'unavailable';
+  }
+}

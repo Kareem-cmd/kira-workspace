@@ -609,3 +609,99 @@ console.log(
     'PASS: monthly ranking, ties, active roster, normalized team goals, Cairo dates, ownership, undo, deduplication and crossing a target.',
   );
 }
+
+{
+  const { handle } = await import('../supabase/functions/kira-invite/index.ts');
+  const { automaticInvite, invitationCallback, inviteStatus } = await import('../lib/invitations.ts');
+  const me = { role: 'admin', active: 1, email: 'manager@example.test' };
+  const email = 'new@example.test',
+    member = { email, active: 1, role: 'sales' };
+  const p = { action: 'member', member, newMember: true };
+  assert.equal(automaticInvite(p, false), email);
+  for (const invalid of [
+    { ...p, newMember: false },
+    { ...p, member: { ...member, active: 0 } },
+    { ...p, action: 'other' },
+  ])
+    assert.equal(automaticInvite(invalid, false), '');
+  assert.equal(automaticInvite(p, true), '');
+  assert.equal(inviteStatus('unknown'), 'unavailable');
+  assert.equal(
+    invitationCallback('#access_token=test&refresh_token=placeholder&type=invite', '').token,
+    'test',
+  );
+  assert.equal(
+    invitationCallback('#access_token=test&refresh_token=placeholder&type=recovery', '').token,
+    null,
+  );
+  assert.equal(invitationCallback('#error=access_denied&error_code=otp_expired', '').broken, true);
+  assert.equal(invitationCallback('#type=invite', '').broken, true);
+  const config = {
+    SUPABASE_ANON_KEY: 'public-test',
+    SUPABASE_SERVICE_ROLE_KEY: 'server-test',
+    SUPABASE_URL: 'https://example.test',
+  };
+  const request = (data, authorization = 'Bearer example') =>
+    new Request('https://example.test/invite', {
+      method: 'POST',
+      headers: { authorization },
+      body: JSON.stringify(data),
+    });
+  const simulate = async (actor, target, req, result = 200, code = '') => {
+    let sent = 0;
+    const r = await handle(
+      req,
+      (k) => config[k],
+      async (url, init) => {
+        if (url.endsWith('/rpc/kira_workspace')) {
+          assert.equal(init.headers.Authorization, 'Bearer example');
+          assert.equal(init.headers.apikey, 'public-test');
+          return actor
+            ? Response.json({ me: actor, members: [target] })
+            : Response.json({}, { status: 401 });
+        }
+        sent++;
+        assert.equal(init.headers.get('apikey'), 'server-test');
+        assert.equal(
+          new URL(url).searchParams.get('redirect_to'),
+          'https://kareem-cmd.github.io/kira-workspace/',
+        );
+        assert.deepEqual(JSON.parse(init.body), { email });
+        return Response.json({ privateData: 'hidden', error_code: code }, { status: result });
+      },
+    );
+    const body = await r.json();
+    assert.deepEqual(Object.keys(body), ['status']);
+    return [r.status, body.status, sent];
+  };
+  assert.deepEqual(await simulate(me, member, request({ email }, '')), [401, 'denied', 0]);
+  for (const actor of [null, { ...me, role: 'sales' }, { ...me, active: 0 }, { ...me, email }]) {
+    assert.deepEqual(await simulate(actor, member, request({ email, role: 'admin' })), [
+      403,
+      'denied',
+      0,
+    ]);
+  }
+  for (const target of [
+    { ...member, active: 0 },
+    { ...member, email: 'other@example.test' },
+  ])
+    assert.deepEqual(await simulate(me, target, request({ email })), [403, 'denied', 0]);
+  assert.deepEqual(
+    await simulate(
+      me,
+      member,
+      request({ email, role: 'admin', redirect_to: 'https://invalid.example' }),
+    ),
+    [200, 'sent', 1],
+  );
+  for (const [status, code, label] of [
+    [422, 'email_exists', 'registered'],
+    [429, '', 'limited'],
+    [500, '', 'mail_failed'],
+  ])
+    assert.deepEqual(await simulate(me, member, request({ email }), status, code), [200, label, 1]);
+  console.log(
+    'PASS: member invite gating, role checks, fixed site, mail failures, duplicate accounts and invite-only password callback.',
+  );
+}

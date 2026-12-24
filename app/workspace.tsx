@@ -4,7 +4,8 @@ import { League } from './league';
 import { Controls, Moments, Pace, cue } from './effects';
 import { aggregate, sharedScores, memberKey, standings, rulesFor, withCompletion } from '@/lib/race';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { supabase, asset, onlineStore, type Store } from '@/lib/supabase';
+import { invitationNotice, automaticInvite } from '@/lib/invitations';
+import { sendInvitation, supabase, asset, onlineStore, type Store } from '@/lib/supabase';
 import { Menu, Bell, ClipboardCheck, PanelRightClose, X } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -265,14 +266,43 @@ export default function Workspace({
     ).catch(() => {});
     return () => c.abort();
   }, [clients.map((c) => c.id + ':' + c.version).join(',')]);
+  const [sending, setSending] = useState('');
+  const sendingRef = useRef(false);
+  async function invite(email: string, justSaved = false) {
+    if (tour || me?.role !== 'admin') return;
+    if (sendingRef.current) {
+      toast.warning('في دعوة قيد الإرسال. أعد المحاولة من جدول الفريق.');
+      return;
+    }
+    sendingRef.current = true;
+    setSending(email);
+    try {
+      const result = await sendInvitation(email);
+      const message = (justSaved ? 'تم حفظ العضو. ' : '') + invitationNotice[result];
+      if (result === 'sent') toast.success(message, { duration: 7500 });
+      else if (result === 'registered') toast.info(message, { duration: 9500 });
+      else toast.warning(message, { duration: 12500 });
+    } finally {
+      sendingRef.current = false;
+      setSending('');
+    }
+  }
   async function mutate(p: any) {
     return store.saveRecord(p);
   }
   async function save(p: any) {
-    const { quickCompletion, ...payload } = p;
+    const { quickCompletion, newMember, ...payload } = p;
+    const recipient = automaticInvite(p, tour);
+    if (recipient && sendingRef.current) throw Error('استنى لحد ما إرسال الدعوة الحالية يخلص.');
     const old = rows.find((r) => r.id === payload.id);
     if (payload.kind === 'task') payload.data = withCompletion(payload.data, old, day());
     await mutate(payload);
+    if (recipient) {
+      cue('spark');
+      const [refreshed] = await Promise.all([load(true), invite(recipient, true)]);
+      if (refreshed === false) toast.warning('تم الحفظ، لكن القائمة محتاجة تحديث.');
+      return;
+    }
     const complete =
       payload.kind === 'task' && payload.data.status === 'مكتملة' && old?.data.status !== 'مكتملة';
     const won =
@@ -1198,6 +1228,20 @@ export default function Workspace({
                                 <Status member={m} online={online} />
                               </TableCell>
                               <TableCell>
+                                {!tour && me.role === 'admin' && !!m.active && m.email !== me.email && (
+                                  <button
+                                    className="text-button"
+                                    disabled={!!sending}
+                                    aria-label={'إعادة إرسال الدعوة إلى ' + m.name}
+                                    onClick={() => {
+                                      if (window.confirm('إعادة إرسال دعوة الدخول إلى ' + m.email + '؟'))
+                                        void invite(m.email);
+                                    }}
+                                  >
+                                    <Mail size={15} />
+                                    {sending === m.email ? 'جارٍ الإرسال…' : 'إعادة الدعوة'}
+                                  </button>
+                                )}
                                 {!tour && me.role === 'admin' && (
                                   <button
                                     className="icon-button"

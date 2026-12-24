@@ -1,7 +1,14 @@
 import { lazy, Suspense, useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { ArrowLeft, Mail, Eye, EyeOff, KeyRound, RefreshCw, Play, ShieldCheck } from 'lucide-react';
-import { problem, supabase, configured, asset, checkConnection } from '@/lib/supabase';
+import {
+  acceptInviteSession,
+  problem,
+  supabase,
+  configured,
+  asset,
+  checkConnection,
+} from '@/lib/supabase';
 import { checkNewPassword } from '@/lib/password';
 import Sculpture from './sculpture';
 import { createTour } from '@/lib/tour';
@@ -28,7 +35,22 @@ const wait = (
     جارٍ فتح مساحة العمل…
   </div>
 );
+const pendingKey = 'kira-invite-pending';
+function pendingInvite() {
+  try {
+    return sessionStorage.getItem(pendingKey) || '';
+  } catch {
+    return '';
+  }
+}
+function rememberInvite(id: string) {
+  try {
+    if (id) sessionStorage.setItem(pendingKey, id);
+    else sessionStorage.removeItem(pendingKey);
+  } catch {}
+}
 export default function App() {
+  const [invited, setInvited] = useState('');
   const [session, setSession] = useState<Session | null>(null),
     [loading, setLoading] = useState(true),
     [email, setEmail] = useState(''),
@@ -87,7 +109,29 @@ export default function App() {
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       setLoading(false);
-      if (event === 'PASSWORD_RECOVERY') setMode('update');
+      const callback =
+        event === 'INITIAL_SESSION' || event === 'SIGNED_IN'
+          ? acceptInviteSession(s?.access_token)
+          : null;
+      if (event === 'PASSWORD_RECOVERY') {
+        rememberInvite('');
+        setInvited('');
+        setMode('update');
+      }
+      if (s && callback === 'invite') {
+        rememberInvite(s.user.id);
+        setInvited(s.user.id);
+        setMode('update');
+      }
+      if (s && event === 'INITIAL_SESSION' && pendingInvite() === s.user.id) {
+        setInvited(s.user.id);
+        setMode('update');
+      }
+      if (!s && callback === 'expired') {
+        setError(
+          'الرابط انتهى أو اتستخدم قبل كده. اطلب دعوة جديدة من المدير، أو استخدم «نسيت كلمة المرور؟» لو حسابك اتفعّل.',
+        );
+      }
       if (s) {
         setPassword('');
         setTour(false);
@@ -95,6 +139,8 @@ export default function App() {
         setError('');
       }
       if (event === 'SIGNED_OUT') {
+        rememberInvite('');
+        setInvited('');
         setMode('login');
         setPassword('');
         setShow(false);
@@ -116,8 +162,16 @@ export default function App() {
         result = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
       else if (mode === 'reset')
         result = await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirect });
-      else if (mode === 'update') result = await supabase.auth.updateUser({ password });
-      else result = await supabase.auth.signInWithPassword({ email, password });
+      else if (mode === 'update') {
+        const current = await supabase.auth.getSession();
+        if (
+          !session ||
+          current.data.session?.user.id !== session.user.id ||
+          (invited && session.user.id !== invited)
+        )
+          throw Error('اتغيّر الحساب المفتوح. افتح رابط الدعوة من جديد.');
+        result = await supabase.auth.updateUser({ password });
+      } else result = await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
       setPassword('');
       setShow(false);
@@ -125,6 +179,8 @@ export default function App() {
         setNotice('راجع بريدك لتأكيد الحساب. الوصول لمساحة كيرا متاح للأعضاء المضافين فقط.');
       if (mode === 'reset') setNotice('لو الحساب متاح، هيوصلك رابط استعادة كلمة المرور.');
       if (mode === 'update') {
+        rememberInvite('');
+        setInvited('');
         setNotice('تم تحديث كلمة المرور.');
         setMode('login');
       }
@@ -185,7 +241,7 @@ export default function App() {
           <i />
           {!configured
             ? 'لم يتم الربط'
-            : status === 'ok'
+            : session || status === 'ok'
               ? 'الخادم متصل'
               : status === 'checking'
                 ? 'جارٍ فحص الاتصال'
@@ -203,10 +259,18 @@ export default function App() {
             <b /> KIRA STUDIO
           </span>
           <h1>
-            {titles[mode]}
+            {invited ? 'أهلًا بيك في كيرا' : titles[mode]}
             <em>.</em>
           </h1>
-          <p>{descriptions[mode]}</p>
+          <p>
+            {invited ? (
+              <>
+                اختار كلمة مرور لحسابك <bdi>{session?.user.email}</bdi> وهتدخل مساحة الفريق مباشرة.
+              </>
+            ) : (
+              descriptions[mode]
+            )}
+          </p>
           <form onSubmit={submit}>
             {mode !== 'update' && (
               <label>
@@ -278,7 +342,9 @@ export default function App() {
                   : mode === 'reset'
                     ? 'إرسال رابط الاستعادة'
                     : mode === 'update'
-                      ? 'حفظ كلمة المرور'
+                      ? invited
+                        ? 'حفظ كلمة المرور والدخول'
+                        : 'حفظ كلمة المرور'
                       : 'تسجيل الدخول'}
               <ArrowLeft size={19} />
             </button>
@@ -289,6 +355,17 @@ export default function App() {
                   إنشاء حساب للفريق
                 </button>
               </div>
+            ) : mode === 'update' ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  const result = await supabase?.auth.signOut({ scope: 'local' });
+                  if (result?.error) setError('تعذر تسجيل الخروج. حاول مرة أخرى.');
+                }}
+              >
+                تسجيل الخروج
+              </button>
             ) : (
               <button type="button" onClick={() => switchTo('login')}>
                 العودة لتسجيل الدخول

@@ -2,6 +2,14 @@
 
 Arabic, RTL studio CRM with a React frontend for GitHub Pages and shared PostgreSQL storage and authentication through Supabase.
 
+## Team invitations
+
+Deploy `supabase/functions/kira-invite/index.ts` as `kira-invite` in the same project with JWT verification enabled. The function reads the caller's membership through the existing workspace RPC. Only an active administrator can invite another active member. The privileged Auth call uses the project's built-in server secrets. Keep all private keys out of Vite and GitHub Pages.
+
+Configure a verified SMTP sender in Supabase Authentication → Emails → SMTP Settings for delivery to external staff. Keep the project Site URL set to https://kareem-cmd.github.io/kira-workspace/ and retain the invitation confirmation link (`{{ .ConfirmationURL }}`) in the template. Check the provider and Supabase email limits before onboarding a large group. Sending is a separate step after saving. A failed or interrupted request leaves the membership in place and can be retried from the team list. Use a controlled recipient to test delivery, password creation and the assigned role before a rollout.
+
+New active members get an invitation on save. A confirmed account can use its existing password. Send no automatic mail for edits, suspended members or the tour. The invitation callback recognizes a matching authenticated session before showing the password screen. Role and active status come from the database when the workspace opens.
+
 ## Monthly competition
 
 Open the dashboard or team page and switch between people and teams. Administrators can adjust point weights, team names and individual monthly goals in the leaderboard. Defaults are 10 points per completed task, 50 per won deal and a 100-point goal per person. The provisional teams alternate by sorted email until an administrator saves the assignments. Settings carry over each month. Changing weights recalculates the current standings.
@@ -43,7 +51,7 @@ The registration and password recovery forms require 12 or more characters and c
 3. Keep email confirmation enabled in Supabase Auth. Set the Site URL and allowed redirect URL to `https://Kareem-cmd.github.io/kira-workspace/`.
 4. `public-config.json` contains the linked project's public URL and publishable key. To target a different project, override them with GitHub Actions variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Never use a service-role or secret key.
 5. Enable Pages with GitHub Actions as the source. The included workflow tests the database rules, checks configuration, builds, and deploys on pushes to `main`.
-6. The administrator signs up with the exact seeded email and confirms it. Add team members in the workspace before they sign up.
+6. The administrator signs up with the exact seeded email and confirms it. Add active members from the team page to trigger invitations.
 
 GitHub Free requires a public repository for Pages. A private repository requires a supporting GitHub plan. A private source repository does not itself make a Pages website private: CRM data is protected separately by Supabase authentication and server permissions.
 

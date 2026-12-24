@@ -188,6 +188,10 @@ export function Editor({
   );
   async function submit(issue = false) {
     if (busy) return;
+    if (k === 'member' && !edit.row && members.some((m) => m.email === d.email.trim().toLowerCase())) {
+      setError('البريد ده موجود بالفعل. عدّل بيانات العضو أو أعد إرسال الدعوة من جدول الفريق.');
+      return;
+    }
     if (!['client', 'settings', 'member', 'service'].includes(k) && !clientId) {
       setError('اختر العميل أولًا.');
       return;
@@ -209,7 +213,11 @@ export function Editor({
     try {
       await onSave(
         k === 'member'
-          ? { action: 'member', member: d }
+          ? {
+              action: 'member',
+              member: { ...d, email: d.email.trim().toLowerCase() },
+              newMember: !edit.row,
+            }
           : {
               kind: k,
               id: edit.row?.id,
@@ -417,8 +425,11 @@ export function Editor({
                     </p>
                   )}
                   <p className="form-hint wide">
-                    أضف بريد العضو وحدد دوره، ثم يقدر ينشئ حسابه بنفس البريد ويؤكده. لا يتم إرسال دعوة
-                    تلقائية.
+                    {edit.row
+                      ? 'تعديل الحساب لا يرسل دعوة جديدة. تقدر تعيد إرسالها من جدول الفريق.'
+                      : d.active
+                        ? 'بعد الحفظ هنبعت دعوة على بريد العضو عشان يختار كلمة مروره ويدخل بالدور المحدد. راجع الإيميل قبل الإرسال.'
+                        : 'الحساب الموقوف مش هتتبعت له دعوة.'}
                   </p>
                 </>
               )}
@@ -596,7 +607,15 @@ export function Editor({
                 disabled={busy}
               >
                 <Save size={16} />
-                {busy ? 'جارٍ الحفظ…' : k === 'document' ? 'حفظ مسودة' : 'حفظ'}
+                {k === 'member' && !edit.row && d.active
+                  ? busy
+                    ? 'جارٍ الحفظ والإرسال…'
+                    : 'حفظ وإرسال الدعوة'
+                  : busy
+                    ? 'جارٍ الحفظ…'
+                    : k === 'document'
+                      ? 'حفظ مسودة'
+                      : 'حفظ'}
               </button>
               {k === 'document' && (
                 <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>
