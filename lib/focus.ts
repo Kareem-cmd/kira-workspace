@@ -21,6 +21,7 @@ export function focusPlan(rows: Row[], today: string, week = false) {
     .filter((r) => {
       if (r.kind !== 'task' || !r.data.due || r.data.due > end) return false;
       if (!done(r) || r.data.due >= start) return true;
+      if (r.data.completedOn) return r.data.completedOn >= start && r.data.completedOn <= today;
       const updated = new Date(r.updatedAt);
       return (
         Number.isFinite(updated.getTime()) &&

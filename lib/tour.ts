@@ -208,6 +208,8 @@ export function createTour() {
       const check = schemas[kind].safeParse(p.data);
       if (!check.success) throw Error('راجع الحقول المطلوبة والقيم المُدخلة.');
       const data = check.data;
+      if (kind === 'task') data.completedOn = p.data.completedOn || '';
+      if (kind === 'settings' && p.data.league) data.league = structuredClone(p.data.league);
       if (kind === 'deal') {
         if (data.stage === 'مفقودة' && !data.lostReason.trim()) throw Error('أدخل سبب الخسارة.');
         data.closedAt = ['مكتسبة', 'مفقودة'].includes(data.stage) ? data.closedAt || day() : '';

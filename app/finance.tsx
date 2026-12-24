@@ -1,3 +1,4 @@
+import { Count, cue } from './effects';
 import { useEffect, useRef, useState } from 'react';
 import { problem, type Store } from '@/lib/supabase';
 import { day, money, totals, type Row } from '@/lib/model';
@@ -109,6 +110,7 @@ export function Finance({
         data: d,
       });
       if (error) throw error;
+      cue('spark');
       const refreshed = await load();
       if (refreshed === false)
         setError('تم الحفظ، لكن العرض لم يتحدّث بعد. حدّث المالية ولا تكرّر العملية.');
@@ -190,7 +192,9 @@ export function Finance({
             ].map(([label, value]) => (
               <div className="metric" key={String(label)}>
                 <span>{label}</span>
-                <strong className="money-metric">{money(Number(value), currency)}</strong>
+                <strong className="money-metric">
+                  <Count value={Number(value)} currency={currency} />
+                </strong>
               </div>
             ))}
           </div>

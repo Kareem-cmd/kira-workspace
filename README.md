@@ -2,6 +2,14 @@
 
 Arabic, RTL studio CRM with a React frontend for GitHub Pages and shared PostgreSQL storage and authentication through Supabase.
 
+## Monthly competition
+
+Open the dashboard or team page and switch between people and teams. Administrators can adjust point weights, team names and individual monthly goals in the leaderboard. Defaults are 10 points per completed task, 50 per won deal and a 100-point goal per person. The provisional teams alternate by sorted email until an administrator saves the assignments. Settings carry over each month. Changing weights recalculates the current standings.
+
+Scores reflect current record owners, active members and the Cairo calendar month. Reopening an item removes its points. Tasks completed with this version keep their completion date on edits. Older completed tasks use their last update date as an estimate. Imported deals without a close date are excluded. Teams rank by total points divided by total goals. The app reads the same records the account can already see, so roles with restricted visibility see partial rankings. This is a motivational display, unsuitable for payroll decisions.
+
+The speaker control adjusts local sound volume and reduced motion. Sounds play after browser interaction. Celebrations use changes observed while the workspace is open. The tour lets you try these features without writing to the shared database.
+
 ## Upgrade an existing Kira workspace
 
 The front end can deploy independently. Before enabling team presence, verify that the connected Supabase project is the existing Kira database and that the workspace functions are installed. If presence is missing, apply `supabase/migrations/20261224102110_team_presence.sql` once. It adds a separate timestamp table and an authenticated function. Do not repeat the original bootstrap or create another owner.

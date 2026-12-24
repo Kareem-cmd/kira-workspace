@@ -1,3 +1,4 @@
+import { Count } from './effects';
 import { Focus } from './focus';
 import { useEffect, useState, useId } from 'react';
 import { type Row, type Activity, type Member, roles, day, stages, type Kind } from '@/lib/model';
@@ -266,7 +267,10 @@ function Timeline({
         </span>
       </div>
       <div className="tempo-n">
-        <strong>{current.events.length}</strong> حركة {offset === 0 ? 'اليوم' : 'يوم ' + current.day}
+        <strong>
+          <Count value={current.events.length} />
+        </strong>{' '}
+        حركة {offset === 0 ? 'اليوم' : 'يوم ' + current.day}
         <Pulse size={19} />
         <span className="week-total">
           آخر ٧ أيام · {days.reduce((n, d) => n + d.events.length, 0)} حركة
@@ -385,6 +389,7 @@ export function Overview({
   tour,
   toggle,
   addTask,
+  leaderboard,
   busy,
 }: {
   rows: Row[];
@@ -402,6 +407,7 @@ export function Overview({
   tour: boolean;
   toggle: (r: Row) => void;
   addTask: () => void;
+  leaderboard: React.ReactNode;
   busy: boolean;
 }) {
   const [mine, setMine] = useState(false);
@@ -490,7 +496,9 @@ export function Overview({
               {title}
               <ArrowUpLeft size={15} />
             </span>
-            <strong key={list.length}>{list.length}</strong>
+            <strong key={list.length}>
+              <Count value={list.length} />
+            </strong>
             <small>
               {part} {detail}
             </small>
@@ -510,6 +518,7 @@ export function Overview({
           </button>
         ))}
       </div>
+      {leaderboard}
       <div className="overview">
         <section className="panel slab agenda">
           <div className="slab-title">
@@ -586,7 +595,9 @@ export function Overview({
                       style={{ width: (deals.length ? (list.length * 100) / deals.length : 0) + '%' }}
                     />
                   </i>
-                  <strong>{list.length}</strong>
+                  <strong>
+                    <Count value={list.length} />
+                  </strong>
                 </button>
               ))}
             </div>
@@ -594,7 +605,9 @@ export function Overview({
               <button className="won-focus" onClick={() => drill('الفرص المكتسبة', byStage[6])}>
                 <Trophy size={17} />
                 <span>فرص كسبناها</span>
-                <strong>{won}</strong>
+                <strong>
+                  <Count value={won} />
+                </strong>
                 <ChevronLeft size={15} />
               </button>
             )}

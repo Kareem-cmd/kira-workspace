@@ -1,6 +1,9 @@
 'use client';
 import { Pipeline } from './pipeline';
-import { useState, useEffect } from 'react';
+import { League } from './league';
+import { Controls, Moments, Pace, cue } from './effects';
+import { aggregate, memberKey, standings, rulesFor, withCompletion } from '@/lib/race';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase, asset, onlineStore, type Store } from '@/lib/supabase';
 import { Menu, Bell, ClipboardCheck, PanelRightClose, X } from 'lucide-react';
 import {
@@ -131,6 +134,27 @@ export default function Workspace({
   const allowed = (k: Kind) => !!me && canWrite(me.role, k);
   const studio = rows.find((r) => r.kind === 'settings');
   const tour = !!exitTour;
+  const month = today.slice(0, 7);
+  const rules = useMemo(() => rulesFor(studio?.data.league, members), [studio, members]);
+  const board = useMemo(
+    () => standings(aggregate(rows, members, month), members, rules),
+    [rows, members, month, rules],
+  );
+  const league = me ? (
+    <League
+      board={board}
+      me={me}
+      members={members}
+      month={month}
+      rules={rules}
+      studio={studio}
+      save={save}
+      tour={tour}
+      online={online}
+      full={['admin', 'finance'].includes(me.role)}
+      expanded={page === 5}
+    />
+  ) : null;
   const canEdit = (r: Row) =>
     allowed(r.kind) && (me?.role !== 'sales' || (r.owner === me?.email && r.data.docKind !== 'invoice'));
   const visible = (i: number) =>
@@ -138,14 +162,51 @@ export default function Workspace({
     (i !== 6 || me.role === 'admin') &&
     (i !== 7 || ['admin', 'finance'].includes(me.role)) &&
     (![2, 4].includes(i) || me.role !== 'delivery');
-  function go(n: number, f = '') {
-    setPage(n);
-    setQ('');
-    setFilter(f);
-    setOwnerFilter('');
-    showMenu(false);
-    setDetail(null);
-    window.scrollTo({ top: 0 });
+  const leaving = useRef<Animation | null>(null);
+  function cancelExit() {
+    if (leaving.current) {
+      leaving.current.onfinish = null;
+      leaving.current.cancel();
+      leaving.current = null;
+    }
+  }
+  useEffect(() => cancelExit, [me?.email, me?.role]);
+  function go(n: number, f = '', query = '') {
+    cancelExit();
+    const area = document.querySelector<HTMLElement>('main.work-area');
+    const switchPage = () => {
+      setPage(n);
+      setQ(query);
+      setFilter(f);
+      setOwnerFilter('');
+      showMenu(false);
+      setDetail(null);
+      window.scrollTo({ top: 0 });
+    };
+    if (
+      page !== n &&
+      visible(page) &&
+      visible(n) &&
+      area?.animate &&
+      !document.hidden &&
+      !document.querySelector('[role="dialog"]') &&
+      document.documentElement.dataset.kiraCalm !== 'yes' &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      const animation = area.animate(
+        [
+          { opacity: 1, translate: '0' },
+          { opacity: 0, translate: '12px' },
+        ],
+        { duration: 105, easing: 'ease-in', fill: 'forwards' },
+      );
+      leaving.current = animation;
+      animation.onfinish = () => {
+        if (leaving.current !== animation) return;
+        leaving.current = null;
+        switchPage();
+      };
+    } else switchPage();
   }
   useEffect(() => {
     if (!me || !visible(page)) go(0);
@@ -185,8 +246,7 @@ export default function Workspace({
           annotations: { readOnlyHint: true, untrustedContentHint: true },
           execute: (v: any) => {
             if (typeof v?.query !== 'string' || v.query.length > 200) throw Error('Invalid query');
-            go(1);
-            setQ(v.query);
+            go(1, '', v.query);
             return {
               clients: clients
                 .filter((r) => r.data.name.includes(v.query))
@@ -204,7 +264,15 @@ export default function Workspace({
   }
   async function save(p: any) {
     const { quickCompletion, ...payload } = p;
+    const old = rows.find((r) => r.id === payload.id);
+    if (payload.kind === 'task') payload.data = withCompletion(payload.data, old, day());
     await mutate(payload);
+    const complete =
+      payload.kind === 'task' && payload.data.status === 'مكتملة' && old?.data.status !== 'مكتملة';
+    const won =
+      payload.kind === 'deal' && payload.data.stage === 'مكتسبة' && old?.data.stage !== 'مكتسبة';
+    if (!complete && !won) cue('spark');
+    else if (payload.owner && payload.owner !== me?.email) cue('pop');
     const refreshed = await load(true);
     if (refreshed === false) {
       toast.warning('تم الحفظ، لكن العرض لم يتحدّث بعد. لا تكرّر العملية.');
@@ -528,6 +596,17 @@ export default function Workspace({
     <div className={'studio ' + (collapsed ? 'compact' : '')}>
       <Toaster position="bottom-left" richColors />
       {me && (
+        <Moments
+          board={board}
+          period={month}
+          config={JSON.stringify(rules)}
+          identity={memberKey(me)}
+          enabled={!error}
+          page={page}
+        />
+      )}
+
+      {me && (
         <>
           <aside className="rail">{menu}</aside>
           <Sheet open={mobile} onOpenChange={showMenu}>
@@ -563,12 +642,14 @@ export default function Workspace({
               <kbd dir="ltr">Ctrl K</kbd>
             </button>
             <div className="spacer" />
+            {!error && <Pace me={board.people.find((p) => p.id === memberKey(me))} open={() => go(5)} />}
             <span className="sync-text">
               {error ? 'غير متزامن' : tour ? 'محاكاة محلية' : 'آخر تحديث ' + synced}
             </span>
             <button className="round" aria-label="تحديث البيانات" onClick={() => load(true)}>
               <RefreshCw size={17} />
             </button>
+            <Controls />
             <ThemePicker />
             <button
               className="round alert"
@@ -581,7 +662,7 @@ export default function Workspace({
             </button>
           </header>
         )}
-        <main key={page} className="work-area">
+        <main key={page} className="work-area" data-view={page}>
           {error && (
             <div className="error-banner" role="alert">
               <AlertCircle size={18} />
@@ -658,6 +739,7 @@ export default function Workspace({
                 </div>
                 {page === 0 && (
                   <Overview
+                    leaderboard={league}
                     rows={rows}
                     members={members}
                     activities={activities}
@@ -1035,6 +1117,7 @@ export default function Workspace({
                 )}
                 {page === 5 && (
                   <>
+                    {league}
                     <div className="metrics">
                       {[
                         [

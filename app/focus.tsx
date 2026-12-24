@@ -1,3 +1,4 @@
+import { Count } from './effects';
 import { useEffect, useState, useRef, type CSSProperties } from 'react';
 import { ArrowLeft, Check, Flag, Sparkles, Trophy, CalendarDays } from 'lucide-react';
 import { focusPlan } from '@/lib/focus';
@@ -215,7 +216,7 @@ export function Focus({ rows, me, due, name, open, drill, go, addTask, mine, bus
           {plan.length ? (
             <>
               <strong dir="ltr">
-                {pct}
+                <Count value={pct} />
                 <small>%</small>
               </strong>
               <b>{isClear ? 'اكتمل الهدف' : 'نسبة الإنجاز'}</b>

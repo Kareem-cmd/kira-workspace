@@ -299,6 +299,34 @@ await rejects(beat, /أكد بريدك/);
 console.log(
   'PASS: all 4 roles exercise permitted writes, cross-session conflicts, outsider and unconfirmed access denied.',
 );
+{
+  await as('admin');
+  const settings = (await state()).rows.find((r) => r.kind === 'settings');
+  const league = { task: 12, deal: 45, goals: { m1: { team: 'Kira', target: 200 } } };
+  await save('settings', { ...settings.data, league }, '', {
+    id: settings.id,
+    version: settings.version,
+  });
+  const finished = await save(
+    'task',
+    { title: 'مهمة', status: 'مكتملة', priority: 'عادية', completedOn: '2026-12-24' },
+    c.id,
+  );
+  const saved = (await state()).rows.find((r) => r.id === finished.id);
+  assert.equal(saved.data.completedOn, '2026-12-24');
+  await as('delivery');
+  const shared = (await state()).rows.find((r) => r.id === settings.id);
+  assert.deepEqual(shared.data.league, league);
+  assert.equal(shared.data.name, settings.data.name);
+  await rejects(
+    () =>
+      save('settings', { ...shared.data, league: {} }, '', { id: settings.id, version: shared.version }),
+    /غير مسموح/,
+  );
+  console.log(
+    'PASS: shared goals, admin-only editing, preserved studio settings and task completion date.',
+  );
+}
 await db.close();
 const { financeSummary } = await import('../lib/finance.ts');
 const fr = (kind, amount, status = 'pending', currency = 'EGP', date = '2026-10-01', paidDate = '') => ({
@@ -439,4 +467,75 @@ console.log(
   assert.equal(after.plan.length, 4);
   assert.equal(focusPlan([make('last', date, true)], date).remaining, 0);
   console.log('PASS: Cairo daily and weekly goals, priority, carry-over, empty periods and completion.');
+}
+
+{
+  const { standings, rulesFor, aggregate, withCompletion, reached, memberKey, stamp } = await import(
+    '../lib/race.ts'
+  );
+  const members = ['a', 'b', 'c', 'd'].map((name, i) => ({
+    name,
+    email: name + '@example.test',
+    active: i !== 3,
+  }));
+  const rules = rulesFor(null, members);
+  const [a, b, c, d] = members;
+  assert.deepEqual([rules.task, rules.deal, rules.goals[memberKey(a)].target], [10, 50, 100]);
+  const t = {
+    id: '1',
+    kind: 'task',
+    owner: a.email,
+    updatedAt: '2026-11-30T23:00:00Z',
+    data: { status: 'مكتملة' },
+  };
+  const deal = {
+    id: '2',
+    kind: 'deal',
+    owner: b.email,
+    data: { stage: 'مكتسبة', closedAt: '2026-12-01' },
+  };
+  assert.equal(stamp(t), '2026-12-01');
+  assert.equal(withCompletion(t.data, t, '2027-01-02').completedOn, '2026-12-01');
+  const todo = { ...t, data: withCompletion({ status: 'مفتوحة' }, t, '2026-12-04') };
+  assert.equal(stamp(todo), '');
+  assert.equal(withCompletion(t.data, todo, '2027-01-02').completedOn, '2027-01-02');
+  const scores = (rows) => standings(aggregate(rows, members, '2026-12'), members, rules);
+  const first = scores([
+    t,
+    t,
+    deal,
+    { ...deal, id: '3', owner: c.email },
+    { ...deal, id: '4', owner: d.email },
+    { ...deal, id: '5', data: { ...deal.data, closedAt: '' } },
+    { ...deal, id: '6', data: { ...deal.data, stage: 'مفقودة' } },
+    { ...deal, id: '7', data: { ...deal.data, closedAt: '2026-11-20' } },
+    { ...t, id: '8', data: { ...t.data, completedOn: '2026-11-01' } },
+  ]);
+  assert.deepEqual(
+    first.people.map((p) => [p.name, p.points, p.rank]),
+    [
+      ['b', 50, 1],
+      ['c', 50, 1],
+      ['a', 10, 3],
+    ],
+  );
+  assert.deepEqual(
+    first.teams.map((p) => [p.points, p.percent]),
+    [
+      [50, 50],
+      [60, 30],
+    ],
+  );
+  const win = scores([deal, { ...deal, id: '10' }]);
+  assert.deepEqual(
+    reached(win.people, first.people).map((p) => p.name),
+    ['b'],
+  );
+  assert.equal(reached(win.teams, first.teams).length, 1);
+  assert.equal(reached(win.people, win.people).length, 0);
+  assert.equal(scores([todo]).people[0].points, 0);
+  assert.equal(scores([{ ...t, owner: c.email }]).people[0].name, 'c');
+  console.log(
+    'PASS: monthly ranking, ties, active roster, normalized team goals, Cairo dates, ownership, undo, deduplication and crossing a target.',
+  );
 }

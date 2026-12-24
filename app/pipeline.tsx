@@ -1,3 +1,4 @@
+import { Count } from './effects';
 import { useEffect, useRef, useState } from 'react';
 import { GripVertical, Clock, Plus } from 'lucide-react';
 import { money, day, stages, type Row } from '@/lib/model';
@@ -28,7 +29,6 @@ export function Pipeline({
   grouped,
 }: PipelineProps) {
   const today = day();
-  const nums = (n: number) => new Intl.NumberFormat('ar-EG').format(n);
   const [dragging, setDragging] = useState<string | null>(null),
     [dropTarget, setDropTarget] = useState('');
   const board = useRef<HTMLDivElement>(null);
@@ -85,7 +85,9 @@ export function Pipeline({
             <div className="column-heading">
               <span className={'stage-dot stage-' + i} />
               <h2>{stage}</h2>
-              <span>{nums(list.length)}</span>
+              <span>
+                <Count value={list.length} arabic />
+              </span>
             </div>
             <div className="column-total">
               {grouped(
