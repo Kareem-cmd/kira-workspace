@@ -1477,3 +1477,41 @@
     flex-wrap: wrap;
   }
 }
+
+/* Enlarge the close control without competing with the RTL title. */
+:is(.editor, .client-sheet, .finder, .document-dialog, .drawer)
+  :is([data-slot='dialog-close'], [data-slot='sheet-close']) {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  top: 9px;
+  left: 9px;
+  right: auto;
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.rail.drawer [data-slot='sheet-close'] {
+  left: auto;
+  right: 12px;
+  top: 28px;
+}
+.client-sheet[data-state='open'],
+.drawer[data-state='open'] {
+  animation-duration: 0.26s;
+}
+.client-sheet[data-state='closed'],
+.drawer[data-state='closed'] {
+  animation-duration: 0.18s;
+}
+@media (max-width: 500px) {
+  .finder [data-slot='dialog-title'] {
+    padding-left: 34px;
+  }
+}
+@media print {
+  .document-dialog [data-slot='dialog-close'] {
+    display: none !important;
+  }
+}

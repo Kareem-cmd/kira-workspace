@@ -281,6 +281,8 @@ export default function Workspace({
     );
   }
   const openDeals = deals.filter((r) => !['مكتسبة', 'مفقودة'].includes(r.data.stage));
+  const closedCount = deals.length - openDeals.length;
+  const wonCount = deals.filter((r) => r.data.stage === 'مكتسبة').length;
   const pendingTasks = tasks
     .filter((r) => r.data.status !== 'مكتملة')
     .sort((a, b) => (a.data.due || '9999').localeCompare(b.data.due || '9999'));
@@ -567,7 +569,11 @@ export default function Workspace({
               <button className="secondary" onClick={() => load()}>
                 إعادة المحاولة
               </button>
-              {!me && logoutButton}
+              {!me && (
+                <button className="secondary" onClick={logout}>
+                  تسجيل الخروج
+                </button>
+              )}
             </div>
           )}
           {loading ? (
@@ -1023,20 +1029,22 @@ export default function Workspace({
                           ),
                         ],
                         [
-                          'معدل كسب المغلقة',
-                          deals.some((r) => ['مكتسبة', 'مفقودة'].includes(r.data.stage))
-                            ? `${nums(deals.filter((r) => r.data.stage === 'مكتسبة').length + deals.filter((r) => r.data.stage === 'مفقودة').length ? Math.round((deals.filter((r) => r.data.stage === 'مكتسبة').length / deals.filter((r) => ['مكتسبة', 'مفقودة'].includes(r.data.stage)).length) * 100) : 0)}٪`
-                            : '—',
+                          'نسبة الفوز بالفرص المغلقة',
+                          closedCount ? nums(Math.round((wonCount * 100) / closedCount)) + '٪' : '—',
+                          closedCount
+                            ? nums(wonCount) + ' من ' + nums(closedCount) + ' مغلقة'
+                            : 'لا توجد فرص مغلقة',
                         ],
                         [
                           'مشروعات جارية',
                           nums(projects.filter((r) => r.data.status !== 'مكتمل').length),
                         ],
                         ['حسابات مفعّلة', nums(members.filter((m) => m.active).length)],
-                      ].map(([t, v]) => (
+                      ].map(([t, v, context]) => (
                         <div className="metric" key={t}>
                           <span>{t}</span>
                           <strong className="money-metric">{v}</strong>
+                          {context && <small>{context}</small>}
                         </div>
                       ))}
                     </div>
@@ -1384,7 +1392,7 @@ export default function Workspace({
                                 onClick={() =>
                                   add('project', selected.id, {
                                     title: r.data.title,
-                                    notes: r.data.notes,
+                                    notes: '',
                                     dealId: r.id,
                                   })
                                 }

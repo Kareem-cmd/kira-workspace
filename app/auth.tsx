@@ -37,6 +37,12 @@ export default function App() {
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
 
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = window.setTimeout(() => setDelayed(true), 8500);
+    return () => clearTimeout(timer);
+  }, [loading]);
   const [show, setShow] = useState(false),
     [tour, setTour] = useState(false),
     [status, setStatus] = useState<'checking' | 'ok' | 'down'>('checking'),
@@ -116,7 +122,24 @@ export default function App() {
     }
   }
 
-  if (loading) return wait;
+  if (loading)
+    return !delayed ? (
+      wait
+    ) : (
+      <div className="boot" role="status">
+        <img src={asset('kira-logo.webp')} alt="كيرا" />
+        <p>فتح الحساب أخد وقت أطول من المعتاد.</p>
+        <p>
+          {status === 'down'
+            ? 'تعذر الوصول للخادم. هنكمل المحاولة تلقائيًا.'
+            : 'جارٍ استعادة جلسة الدخول…'}
+        </p>
+        <button className="primary" onClick={() => location.reload()}>
+          <RefreshCw size={16} />
+          إعادة المحاولة
+        </button>
+      </div>
+    );
   if (session && mode !== 'update')
     return (
       <Suspense fallback={wait}>
