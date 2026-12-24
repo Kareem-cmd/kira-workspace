@@ -1,70 +1,1543 @@
 'use client';
-import {useState,useEffect,useCallback} from 'react';
-import {readWorkspace,saveRecord,supabase,asset} from '@/lib/supabase';
-import {LayoutDashboard,Users,Kanban,FolderKanban,Files,ChartNoAxesCombined,Plus,Search,ArrowUpLeft,CalendarDays,ChevronLeft,Check,Clock,Settings,RefreshCw,Phone,Mail,MessageSquare,FileText,MoreHorizontal,Download,Printer,Copy,CheckCircle2,ExternalLink,Wallet,LogOut,Upload,Briefcase,ArrowLeft,AlertCircle,Pencil} from 'lucide-react';
-import {SidebarProvider,Sidebar,SidebarContent,SidebarHeader,SidebarFooter,SidebarMenu,SidebarMenuItem,SidebarMenuButton,SidebarInset,SidebarTrigger} from '@/components/ui/sidebar';
-import {Sheet,SheetContent,SheetHeader,SheetTitle,SheetDescription} from '@/components/ui/sheet';
-import {Tabs,TabsList,TabsTrigger,TabsContent} from '@/components/ui/tabs';
-import {Table,TableHeader,TableHead,TableBody,TableRow,TableCell} from '@/components/ui/table';
-import {Progress} from '@/components/ui/progress';
-import {Skeleton} from '@/components/ui/skeleton';
-import {Empty,EmptyHeader,EmptyTitle,EmptyDescription} from '@/components/ui/empty';
-import {Toaster} from '@/components/ui/sonner';
-import {toast} from 'sonner';
-import {Editor,Pick,type Edit} from './editor';
-import {day,stages,roles,docKinds,totals,money,canWrite,type Row,type Member,type Activity,type Kind} from '@/lib/model';
-import {DocumentPreview} from './document-preview';
-import {importLegacy} from '@/lib/import-legacy';
-import {Finance} from './finance';
-import {ThemePicker,Infographics} from './enhancements';
-const nav=[['اليوم',LayoutDashboard],['العملاء',Users],['المبيعات',Kanban],['المشروعات',FolderKanban],['المستندات',Files],['الفريق والتقارير',ChartNoAxesCombined],['الإعدادات',Settings],['مالية الشركة',Wallet]] as const;
-const subtitles=['صورة واضحة لشغلك، وخطوة أقرب لكل عميل.','كل علاقة لها تفاصيل. خليها في مكان واحد.','من أول تواصل، لفرصة مكتسبة.','من الاتفاق للتسليم، كل خطوة محسوبة.','نفس البيانات. مستندات مترابطة وهوية واحدة.','فريق واحد، ومسؤوليات واضحة.','بيانات كيرا، مكتبة الخدمات، ونقل البيانات.','الأصول والمصاريف والمرتبات، وصورة واضحة للداخل والخارج.'];
-const nums=(n:number)=>new Intl.NumberFormat('ar-EG').format(n);
-const initial={rows:[] as Row[],members:[] as Member[],activities:[] as Activity[],me:null as Member|null};
-function EmptyState({title='لا توجد نتائج',text='أضف أول سجل لبدء العمل.',action}:{title?:string;text?:string;action?:React.ReactNode}){return <Empty className="empty"><EmptyHeader><div className="empty-icon"><Briefcase size={23}/></div><EmptyTitle>{title}</EmptyTitle><EmptyDescription>{text}</EmptyDescription></EmptyHeader>{action}</Empty>}
-function Badge({text}:{text:string}){return <span className={'badge '+(['مكتسبة','مكتمل','مكتملة','مسددة','نشط'].includes(text)?'success':['مفقودة','متأخرة','عاجلة'].includes(text)?'danger':['تفاوض','بانتظار العميل','صادر'].includes(text)?'amber':'')}>{text}</span>}
-export default function Workspace(){
-const [page,setPage]=useState(0),[data,setData]=useState(initial),[loading,setLoading]=useState(true),[error,setError]=useState(''),[q,setQ]=useState(''),[filter,setFilter]=useState(''),[ownerFilter,setOwnerFilter]=useState(''),[edit,setEdit]=useState<Edit|null>(null),[client,setClient]=useState<string|null>(null),[preview,setPreview]=useState<Row|null>(null),[busy,setBusy]=useState(false),[view,setView]=useState('board');
-const [dragging,setDragging]=useState<string|null>(null),[dropTarget,setDropTarget]=useState(''),[detail,setDetail]=useState<{title:string;items:Row[]}|null>(null);
-const {rows,members,activities,me}=data;const clients=rows.filter(r=>r.kind==='client'),deals=rows.filter(r=>r.kind==='deal'),tasks=rows.filter(r=>r.kind==='task'),docs=rows.filter(r=>r.kind==='document'),projects=rows.filter(r=>r.kind==='project');const selected=clients.find(r=>r.id===client);const today=day();
-const clientName=(id:string)=>clients.find(r=>r.id===id)?.data.name||'—';const ownerName=(email:string)=>members.find(m=>m.email===email)?.name||email;const allowed=(k:Kind)=>!!me&&canWrite(me.role,k);const studio=rows.find(r=>r.kind==='settings');
-const load=useCallback(async(silent=false)=>{if(!silent)setLoading(true);try{const d=await readWorkspace();setData(d);setError('')}catch(e:any){setError(e.message||'تعذر الاتصال')}finally{setLoading(false)}},[]);
-useEffect(()=>{load();const id=setInterval(()=>{if(document.visibilityState==='visible')load(true)},30000);return()=>clearInterval(id)},[load]);
-useEffect(()=>{const mc=(document as any).modelContext;if(!mc?.registerTool)return;const c=new AbortController();Promise.resolve(mc.registerTool({name:'search_kira_clients',title:'البحث عن عميل',description:'Search visible clients by name and update the clients view. Does not mutate records.',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false},annotations:{readOnlyHint:true,untrustedContentHint:true},execute:(v:any)=>{if(typeof v?.query!=='string'||v.query.length>200)throw Error('Invalid query');setPage(1);setQ(v.query);return {clients:clients.filter(r=>r.data.name.includes(v.query)).map(r=>({id:r.id,name:r.data.name}))}}},{signal:c.signal})).catch(()=>{});return()=>c.abort()},[clients.map(c=>c.id+':'+c.version).join(',')]);
-function go(n:number){setPage(n);setQ('');setFilter('');setOwnerFilter('')}
-async function mutate(payload:any){return await saveRecord(payload)}
-async function save(payload:any){await mutate(payload);await load(true);toast.success('تم الحفظ في مساحة كيرا')}
-async function quick(r:Row,patch:any){if(busy)return;setBusy(true);try{await save({kind:r.kind,id:r.id,version:r.version,owner:r.owner,clientId:r.clientId,data:{...r.data,...patch}})}catch(e:any){toast.error(e.message)}finally{setBusy(false)}}
-function canMove(r:Row){return allowed('deal')&&(me?.role==='admin'||r.owner===me?.email)}
-async function moveDeal(id:string,stage:string){setDragging(null);setDropTarget('');const r=deals.find(x=>x.id===id);if(!r||!canMove(r)||busy||r.data.stage===stage)return;if(stage==='مفقودة'){setEdit({kind:'deal',row:r,data:{stage,lostReason:''}});return}await quick(r,{stage})}
-function openDetail(r:Row){setDetail(null);if(r.kind==='client')setClient(r.id);else if(r.kind==='document')setPreview(r);else if(allowed(r.kind))setEdit({kind:r.kind,row:r});else setClient(r.clientId)}
-function add(kind:Kind,clientId='',seed:any={}){setEdit({kind,clientId,data:kind==='document'?{terms:studio?.data.terms||'',...seed}:seed})}
-const matching=(r:Row)=>JSON.stringify([r.data.title,r.data.name,clientName(r.clientId),r.data.contact,r.data.phone,r.data.email]).toLowerCase().includes(q.toLowerCase())&&(!ownerFilter||r.owner===ownerFilter);
-const outstanding=(d:Row)=>Math.max(0,Math.round((totals(d.data).total-rows.filter(r=>r.kind==='payment'&&r.data.documentId===d.id).reduce((n,r)=>n+r.data.amount,0))*100)/100);
-function grouped(rs:Row[],value:(r:Row)=>number,currency:(r:Row)=>string){const sums:Record<string,number>={};rs.forEach(r=>{const c=currency(r);sums[c]=(sums[c]||0)+value(r)});return Object.entries(sums).map(([c,v])=>money(v,c)).join(' / ')||money(0)}
-const openDeals=deals.filter(r=>!['مكتسبة','مفقودة'].includes(r.data.stage));const pendingTasks=tasks.filter(r=>r.data.status!=='مكتملة').sort((a,b)=>(a.data.due||'9999').localeCompare(b.data.due||'9999'));const invoices=docs.filter(r=>r.data.docKind==='invoice'&&r.data.status==='صادر');
-function toolbar(extra?:React.ReactNode){return <div className="toolbar"><div className="search"><Search size={17}/><input aria-label="البحث" placeholder="ابحث باسم العميل أو التفاصيل…" value={q} onChange={e=>setQ(e.target.value)}/></div><div className="toolbar-controls">{extra}<Pick label="تصفية حسب المسؤول" value={ownerFilter} onChange={setOwnerFilter} options={[{value:'',label:'كل المسؤولين'},...members.map(m=>({value:m.email,label:m.name}))]}/></div></div>}
-function taskList(list:Row[]){return list.length?<div className="task-list">{list.map(r=><div className="task-row" key={r.id}><button className={'task-check '+(r.data.status==='مكتملة'?'done':'')} aria-label={r.data.status==='مكتملة'?'إعادة فتح المتابعة':'إتمام المتابعة'} disabled={!allowed('task')||busy} onClick={()=>quick(r,{status:r.data.status==='مكتملة'?'مفتوحة':'مكتملة'})}>{r.data.status==='مكتملة'&&<Check size={14}/>}</button><button className="task-text" onClick={()=>allowed('task')?setEdit({kind:'task',row:r}):setClient(r.clientId)}><b>{r.data.title}</b><small>{clientName(r.clientId)} · {ownerName(r.owner)}</small></button><span className={r.data.due&&r.data.due<today&&r.data.status!=='مكتملة'?'late':'muted'}>{r.data.due||'بدون موعد'}</span>{r.data.priority==='عاجلة'&&<Badge text="عاجلة"/>}</div>)}</div>:<EmptyState title="كل شيء تحت السيطرة" text="لا توجد متابعات في هذه القائمة."/>}
-function docList(list:Row[]){return list.length?<Table><TableHeader><TableRow><TableHead>المستند</TableHead><TableHead>العميل</TableHead><TableHead>القيمة</TableHead><TableHead>الحالة</TableHead><TableHead>التاريخ</TableHead><TableHead>الإجراء</TableHead></TableRow></TableHeader><TableBody>{list.map(r=><TableRow key={r.id}><TableCell><button className="cell-title" onClick={()=>setPreview(r)}>{r.data.title}</button><small className="cell-sub" dir="ltr">{r.data.number||'مسودة بدون رقم'}</small></TableCell><TableCell><button onClick={()=>setClient(r.clientId)}>{clientName(r.clientId)}</button></TableCell><TableCell>{money(totals(r.data).total,r.data.currency)}</TableCell><TableCell><Badge text={r.data.docKind==='invoice'&&r.data.status==='صادر'&&outstanding(r)===0?'مسددة':r.data.status}/></TableCell><TableCell>{r.data.date||'—'}</TableCell><TableCell><button className="text-button" onClick={()=>setPreview(r)}>فتح <ArrowUpLeft size={14}/></button></TableCell></TableRow>)}</TableBody></Table>:<EmptyState title="مستنداتك تبدأ من هنا" text="أنشئ عرض سعر أو عقدًا أو فاتورة مرتبطة بعميل." action={allowed('document')&&<button className="primary" onClick={()=>add('document',client||'')}>إنشاء مستند</button>}/>}
-const headerAction=page===0||page===1?['client','إضافة عميل']:page===2?['deal','فرصة جديدة']:page===3?['project','مشروع جديد']:page===4?['document','إنشاء مستند']:page===5?['member','إضافة عضو']:['service','إضافة خدمة'];
-return <SidebarProvider><Toaster position="bottom-left" richColors/><Sidebar side="right" className="kira-sidebar"><SidebarHeader><img className="brand" src={asset('kira-logo.webp')} alt="Kira"/><span className="brand-caption">WORKSPACE / مساحة العمل</span></SidebarHeader><SidebarContent><span className="nav-label">مساحة الاستوديو</span><SidebarMenu>{nav.map(([label,Icon],i)=>(i!==6||me?.role==='admin')&&(i!==7||['admin','finance'].includes(me?.role||''))&&<SidebarMenuItem key={label}><SidebarMenuButton isActive={page===i} onClick={()=>go(i)}><Icon/><span>{label}</span>{i===0&&pendingTasks.some(t=>t.data.due&&t.data.due<=today)&&<span className="nav-count">{nums(pendingTasks.filter(t=>t.data.due&&t.data.due<=today).length)}</span>}</SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu><div className="sidebar-note"><span>MAKE ROOM<br/>FOR GREAT WORK.</span><p>التفاصيل عندنا.<br/>الإبداع عندك.</p></div></SidebarContent><SidebarFooter><div className="studio-mark">K<span>{me?.name||'كيرا ستوديو'}<small>{me?roles[me.role]:'مساحة العمل'}</small></span></div>{<button className="logout" onClick={()=>supabase?.auth.signOut()}><LogOut size={13}/> تسجيل الخروج</button>}</SidebarFooter></Sidebar><SidebarInset><header className="top"><div><SidebarTrigger/><span>مساحة الاستوديو</span><ChevronLeft size={14}/><b>{nav[page][0]}</b></div><div><ThemePicker/><span className="date"><CalendarDays size={16}/>{new Date().toLocaleDateString('ar-EG',{timeZone:'Africa/Cairo',weekday:'long',day:'numeric',month:'long'})}</span><button className="icon-button" aria-label="تحديث البيانات" onClick={()=>load()}><RefreshCw size={16}/></button></div></header><main><div className="heading"><div><span className="eyebrow">{['YOUR STUDIO, IN FOCUS','RELATIONSHIPS THAT MATTER','BUILD YOUR NEXT OPPORTUNITY','FROM IDEA TO DELIVERY','KIRA DOCUMENT STUDIO','BETTER, TOGETHER','THE WAY YOU WORK','COMPANY FINANCE'][page]}</span><h1>{page===0?'شغلك النهارده':nav[page][0]}<span className="red">.</span></h1><p>{subtitles[page]}</p></div>{me&&page!==7&&(headerAction[0]==='member'?me.role==='admin':allowed(headerAction[0] as Kind))&&<button className="primary" onClick={()=>headerAction[0]==='member'?setEdit({kind:'member'}):add(headerAction[0] as Kind)}><Plus size={18}/>{headerAction[1]}</button>}</div>
-{error&&<div className="error-banner" role="alert"><AlertCircle size={18}/><span>{error}</span><button className="secondary" onClick={()=>load()}>إعادة المحاولة</button></div>}
-{loading?<div className="metrics">{[1,2,3,4].map(n=><Skeleton key={n} className="h-36 w-full rounded-xl"/>)}</div>:me&&<>
-{page===0&&<><div className="metrics">{[['الفرص المفتوحة',nums(openDeals.length),grouped(openDeals,r=>r.data.value,r=>r.data.currency)],['عملاؤك',nums(clients.filter(r=>r.data.status!=='مؤرشف').length),'علاقات تستحق الاهتمام'],['متابعات مستحقة',nums(pendingTasks.filter(r=>r.data.due&&r.data.due<=today).length),'اليوم والمتأخرة'],['المستحقات',grouped(invoices,r=>outstanding(r),r=>r.data.currency),'من الفواتير الصادرة فقط']].map(([t,n,s],i)=><button className="metric metric-link" key={t} onClick={()=>setDetail({title:t,items:i===0?openDeals:i===1?clients.filter(r=>r.data.status!=='مؤرشف'):i===2?pendingTasks.filter(r=>r.data.due&&r.data.due<=today):invoices.filter(r=>outstanding(r)>0)})}><span>{t}<ArrowUpLeft size={17}/></span><strong className={t==='المستحقات'?'money-metric':''}>{n}</strong><small>{s}</small></button>)}</div><Infographics rows={rows} onStage={s=>{go(2);setFilter(s)}} onProjects={()=>{go(3)}}/><div className="dashboard-grid"><section className="panel"><div className="panel-title"><h2>خطوتك القادمة <span className="chip">{nums(pendingTasks.length)}</span></h2>{allowed('task')&&<button className="text-button" onClick={()=>add('task')}><Plus size={16}/> متابعة</button>}</div><Tabs defaultValue="due" dir="rtl" className="task-tabs"><TabsList variant="line"><TabsTrigger value="due">المستحقة</TabsTrigger><TabsTrigger value="all">القادمة</TabsTrigger><TabsTrigger value="done">المكتملة</TabsTrigger></TabsList><TabsContent value="due">{taskList(pendingTasks.filter(r=>r.data.due&&r.data.due<=today))}</TabsContent><TabsContent value="all">{taskList(pendingTasks)}</TabsContent><TabsContent value="done">{taskList(tasks.filter(r=>r.data.status==='مكتملة'))}</TabsContent></Tabs></section><section className="pipeline-summary"><span className="eyebrow">SALES OVERVIEW</span><h2>من أول تواصل<br/>لشراكة جديدة.</h2><p>كل فرصة لها خطوة، وكل خطوة بتفرق.</p>{stages.slice(0,6).map(s=>{const n=deals.filter(r=>r.data.stage===s).length;return <button className="stage-summary" key={s} onClick={()=>{go(2);setFilter(s)}}><span>{s}</span><div><i style={{width:`${openDeals.length?n/openDeals.length*100:0}%`}}/></div><b>{nums(n)}</b></button>})}<button className="dark-link" onClick={()=>go(2)}>عرض البايب لاين <ArrowUpLeft size={15}/></button></section></div><div className="dashboard-grid"><section className="panel"><div className="panel-title"><h2>آخر النشاطات</h2><Clock size={18}/></div>{activities.length?<div className="timeline">{activities.slice(0,6).map(a=><div key={a.id}><span className="timeline-dot"/><b>{a.message}</b><small>{a.actor} · {new Date(a.createdAt).toLocaleString('ar-EG')}</small></div>)}</div>:<EmptyState title="قصة شغلك، خطوة بخطوة" text="كل تواصل وتحديث ومستند هيتسجل هنا تلقائيًا."/>}</section><section className="panel"><div className="panel-title"><h2>فرص تحتاج انتباهك</h2><AlertCircle size={18}/></div>{openDeals.filter(r=>!r.data.nextAction||r.data.due&&r.data.due<today).length?<div className="attention-list">{openDeals.filter(r=>!r.data.nextAction||r.data.due&&r.data.due<today).slice(0,5).map(r=><button key={r.id} onClick={()=>setEdit({kind:'deal',row:r})}><span><b>{r.data.title}</b><small>{clientName(r.clientId)}</small></span><Badge text={!r.data.nextAction?'بدون خطوة قادمة':'متأخرة'}/></button>)}</div>:<EmptyState title="المتابعة واضحة" text="الفرص المفتوحة بدون خطوة قادمة أو بموعد متأخر تظهر هنا."/>}</section></div></>}
-{page===7&&['admin','finance'].includes(me.role)&&<Finance rows={rows} onDocument={setPreview}/>}
-{page===1&&<>{toolbar(<Pick value={filter} onChange={setFilter} label="حالة العميل" options={[{value:'',label:'كل الحالات'},'نشط','محتمل','مؤرشف']}/>)}<div className="panel">{clients.filter(matching).filter(r=>!filter||r.data.status===filter).length?<Table><TableHeader><TableRow><TableHead>العميل</TableHead><TableHead>جهة التواصل</TableHead><TableHead>المسؤول</TableHead><TableHead>الفرص</TableHead><TableHead>الحالة</TableHead><TableHead/></TableRow></TableHeader><TableBody>{clients.filter(matching).filter(r=>!filter||r.data.status===filter).map(r=><TableRow key={r.id}><TableCell><button className="client-cell" onClick={()=>setClient(r.id)}><span className="avatar">{r.data.name.slice(0,2)}</span><span><b>{r.data.name}</b><small>{r.data.industry||'بدون تصنيف'}</small></span></button></TableCell><TableCell>{r.data.contact||'—'}<small className="cell-sub" dir="ltr">{r.data.phone}</small></TableCell><TableCell>{ownerName(r.owner)}</TableCell><TableCell>{nums(deals.filter(d=>d.clientId===r.id).length)}</TableCell><TableCell><Badge text={r.data.status}/></TableCell><TableCell><button aria-label={'فتح '+r.data.name} className="icon-button" onClick={()=>setClient(r.id)}><ArrowUpLeft size={18}/></button></TableCell></TableRow>)}</TableBody></Table>:<EmptyState title="ابدأ بعلاقة جديدة" text="أضف بيانات العميل مرة واحدة واستخدمها في كل فرصة ومستند." action={allowed('client')&&<button className="primary" onClick={()=>add('client')}>إضافة عميل</button>}/>}</div></>}
-{page===2&&<>{toolbar(<><Pick label="مرحلة الفرصة" value={filter} onChange={setFilter} options={[{value:'',label:'كل المراحل'},...stages]}/><div className="view-switch"><button className={view==='board'?'active':''} onClick={()=>setView('board')}>لوحة</button><button className={view==='table'?'active':''} onClick={()=>setView('table')}>جدول</button></div></>)}{view==='board'?<div className="kanban">{stages.filter(s=>!filter||s===filter).map((stage,i)=>{const list=deals.filter(matching).filter(r=>r.data.stage===stage);return <section className={'kanban-column '+(dropTarget===stage?'drop-active':'')} data-stage={stage} key={stage} onDragOver={e=>{if(dragging){e.preventDefault();setDropTarget(stage)}}} onDrop={e=>{e.preventDefault();moveDeal(e.dataTransfer.getData('text/plain')||dragging||'',stage)}}><div className="column-heading"><span className={'stage-dot stage-'+i}/><h2>{stage}</h2><span>{nums(list.length)}</span></div><div className="column-total">{grouped(list,r=>r.data.value,r=>r.data.currency)}</div>{list.map(r=><article className={'deal-card '+(dragging===r.id?'is-dragging':'')} key={r.id} draggable={canMove(r)&&!busy} onDragStart={e=>{e.dataTransfer.setData('text/plain',r.id);e.dataTransfer.effectAllowed='move';setDragging(r.id)}} onDragEnd={()=>{setDragging(null);setDropTarget('')}}>
-{canMove(r)&&<div className="deal-move"><button className="drag-handle" aria-label={'اسحب '+r.data.title} disabled={busy} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);setDragging(r.id)}} onPointerMove={e=>{if(dragging===r.id){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-stage]');setDropTarget(el?.getAttribute('data-stage')||'')}}} onPointerCancel={()=>{setDragging(null);setDropTarget('')}} onPointerUp={e=>{const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-stage]');const stage=el?.getAttribute('data-stage');if(stage)moveDeal(r.id,stage);else{setDragging(null);setDropTarget('')}}}>⠿ اسحب</button><select disabled={busy} aria-label={'نقل '+r.data.title+' إلى مرحلة'} value={r.data.stage} onChange={e=>moveDeal(r.id,e.target.value)}>{stages.map(s=><option key={s}>{s}</option>)}</select></div>}
-<button className="deal-title" onClick={()=>setEdit({kind:'deal',row:r})}>{r.data.title}</button><button className="deal-client" onClick={()=>setClient(r.clientId)}>{clientName(r.clientId)}</button><strong>{money(r.data.value,r.data.currency)}</strong><div className="deal-next"><Clock size={13}/>{r.data.nextAction||'حدد الخطوة القادمة'}</div><div className="deal-bottom"><span className="mini-avatar" title={ownerName(r.owner)}>{ownerName(r.owner).slice(0,1)}</span><small className={r.data.due&&r.data.due<today?'late':''}>{r.data.due||'بدون موعد'}</small></div></article>)}{allowed('deal')&&<button className="column-add" onClick={()=>add('deal','',{stage})}><Plus size={15}/> إضافة فرصة</button>}</section>})}</div>:<div className="panel"><Table><TableHeader><TableRow><TableHead>الفرصة</TableHead><TableHead>العميل</TableHead><TableHead>القيمة</TableHead><TableHead>المرحلة</TableHead><TableHead>المتابعة</TableHead></TableRow></TableHeader><TableBody>{deals.filter(matching).filter(r=>!filter||r.data.stage===filter).map(r=><TableRow key={r.id}><TableCell><button className="cell-title" onClick={()=>setEdit({kind:'deal',row:r})}>{r.data.title}</button></TableCell><TableCell>{clientName(r.clientId)}</TableCell><TableCell>{money(r.data.value,r.data.currency)}</TableCell><TableCell><Badge text={r.data.stage}/></TableCell><TableCell>{r.data.nextAction||'—'}<small className="cell-sub">{r.data.due}</small></TableCell></TableRow>)}</TableBody></Table>{!deals.length&&<EmptyState/>}</div>}<p className="section-note">اسحب الكارت بين المراحل، أو استخدم قائمة النقل. الخسارة تتطلب سببًا قبل الحفظ. المبالغ بعملاتها الأصلية.</p></>}
-{page===3&&<>{toolbar(<Pick value={filter} onChange={setFilter} label="حالة المشروع" options={[{value:'',label:'كل الحالات'},'لم يبدأ','قيد التنفيذ','بانتظار العميل','مكتمل']}/>)}<div className="project-grid">{projects.filter(matching).filter(r=>!filter||r.data.status===filter).map(r=>{const ts=tasks.filter(t=>t.data.projectId===r.id),complete=ts.filter(t=>t.data.status==='مكتملة').length;return <section className="panel project-card" key={r.id}><div className="line-title"><FolderKanban size={22}/><Badge text={r.data.status}/></div><h2><button onClick={()=>setEdit({kind:'project',row:r})}>{r.data.title}</button></h2><button className="muted" onClick={()=>setClient(r.clientId)}>{clientName(r.clientId)}</button><p>{r.data.notes||'أضف نطاق العمل والتسليمات.'}</p><div className="line-title"><small>التسليمات المكتملة</small><small>{nums(complete)} / {nums(ts.length)}</small></div><Progress value={ts.length?complete/ts.length*100:0}/><div className="line-title"><small>{r.data.due||'بدون موعد تسليم'}</small><span className="mini-avatar" title={ownerName(r.owner)}>{ownerName(r.owner).slice(0,1)}</span></div>{allowed('task')&&<button className="text-button" onClick={()=>add('task',r.clientId,{projectId:r.id})}><Plus size={15}/> إضافة مهمة تسليم</button>}</section>})}</div>{!projects.filter(matching).filter(r=>!filter||r.data.status===filter).length&&<div className="panel"><EmptyState title="مساحة للأفكار التي تتحقق" text="أنشئ مشروعًا للعميل، ثم أضف مهام التسليم لتتابع تقدمه."/></div>}</>}
-{page===4&&<>{toolbar(<Pick label="نوع المستند" value={filter} onChange={setFilter} options={[{value:'',label:'كل المستندات'},...Object.entries(docKinds).map(([value,label])=>({value,label}))]}/>)}<div className="panel">{docList(docs.filter(matching).filter(r=>!filter||r.data.docKind===filter))}</div><div className="section-heading"><h2>التحصيل</h2>{allowed('payment')&&<button className="secondary" onClick={()=>add('payment')}><Plus size={16}/> تسجيل دفعة</button>}</div><div className="panel"><Table><TableHeader><TableRow><TableHead>الفاتورة</TableHead><TableHead>العميل</TableHead><TableHead>المتبقي</TableHead><TableHead>الاستحقاق</TableHead><TableHead>الحالة</TableHead></TableRow></TableHeader><TableBody>{invoices.filter(matching).map(r=><TableRow key={r.id}><TableCell><button onClick={()=>setPreview(r)}>{r.data.number}</button></TableCell><TableCell>{clientName(r.clientId)}</TableCell><TableCell>{money(outstanding(r),r.data.currency)}</TableCell><TableCell>{r.data.due||'—'}</TableCell><TableCell><Badge text={outstanding(r)===0?'مسددة':r.data.due&&r.data.due<today?'متأخرة':'بانتظار السداد'}/></TableCell></TableRow>)}</TableBody></Table>{!invoices.length&&<p className="padded muted">الفواتير الصادرة تظهر هنا مع المبالغ المتبقية.</p>}</div></>}
-{page===5&&<><div className="metrics">{[['مكتسبة هذا الشهر',grouped(deals.filter(r=>r.data.stage==='مكتسبة'&&r.data.closedAt?.slice(0,7)===today.slice(0,7)),r=>r.data.value,r=>r.data.currency)],['معدل كسب المغلقة',`${nums(deals.filter(r=>r.data.stage==='مكتسبة').length+deals.filter(r=>r.data.stage==='مفقودة').length?Math.round(deals.filter(r=>r.data.stage==='مكتسبة').length/(deals.filter(r=>['مكتسبة','مفقودة'].includes(r.data.stage)).length)*100):0)}٪`],['مشروعات جارية',nums(projects.filter(r=>r.data.status!=='مكتمل').length)],['أعضاء نشطون',nums(members.filter(m=>m.active).length)]].map(([t,v])=><div className="metric" key={t}><span>{t}</span><strong className="money-metric">{v}</strong></div>)}</div><div className="panel"><div className="panel-title"><h2>الفريق ومسؤولياته</h2><span className="chip">{nums(members.length)} أعضاء</span></div><Table><TableHeader><TableRow><TableHead>العضو</TableHead><TableHead>الدور</TableHead><TableHead>الفرص المفتوحة</TableHead><TableHead>المتابعات</TableHead><TableHead>الحالة</TableHead><TableHead/></TableRow></TableHeader><TableBody>{members.map(m=><TableRow key={m.email}><TableCell><b>{m.name}</b><small className="cell-sub">{m.email}</small></TableCell><TableCell>{roles[m.role]}</TableCell><TableCell>{nums(openDeals.filter(r=>r.owner===m.email).length)}</TableCell><TableCell>{nums(pendingTasks.filter(r=>r.owner===m.email).length)}</TableCell><TableCell><Badge text={m.active?'نشط':'موقوف'}/></TableCell><TableCell>{me.role==='admin'&&<button className="icon-button" aria-label={'تعديل '+m.name} onClick={()=>setEdit({kind:'member',row:m})}><Pencil size={16}/></button>}</TableCell></TableRow>)}</TableBody></Table></div><p className="section-note">المؤشرات محسوبة من السجلات المتاحة لصلاحياتك. معدل الكسب = المكتسبة ÷ جميع الفرص المغلقة، عبر كل الفترات.</p></>}
-{page===6&&me.role==='admin'&&<><div className="settings-grid"><section className="panel"><div className="panel-title"><h2>هوية المستندات</h2><button className="text-button" onClick={()=>setEdit({kind:'settings',row:studio})}><Pencil size={15}/> تعديل</button></div><div className="padded"><h3>{studio?.data.name||'Kira Studio'}</h3><p className="muted">{studio?.data.email||'أكمل بيانات الاستوديو قبل إصدار أول مستند.'}</p><p className="muted">{studio?.data.address}</p><img src={asset('kira-logo.webp')} className="settings-logo" alt="Kira"/></div></section><section className="panel"><div className="panel-title"><h2>نقل البيانات ونسخة احتياطية</h2><Download size={18}/></div><div className="padded"><p className="muted">نزّل نسخة من السجلات المتاحة لك، أو استورد نسخة JSON من Glitch CRM القديم. الاستيراد يضيف البيانات ولا يمسح الموجود.</p><div className="inline-actions"><button className="secondary" onClick={()=>{const blob=new Blob([JSON.stringify({schema:'kira-export-v1',exportedAt:new Date().toISOString(),...data},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='kira-backup-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}}><Download size={16}/> تصدير نسخة</button><label className="secondary import-label"><Upload size={16}/>{busy?'جارٍ الاستيراد…':'استيراد Glitch'}<input type="file" accept=".json" disabled={busy} onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;setBusy(true);try{const result=await importLegacy(JSON.parse(await f.text()),rows,me,mutate);toast.success(`تم استيراد ${result} سجل`);await load(true)}catch(e:any){toast.error(e.message);await load(true)}finally{setBusy(false)}}}/></label></div><p className="form-hint">الاستيراد يشمل العملاء والفرص. التواريخ القديمة غير الكاملة تحتاج مراجعة، والمسؤول الافتراضي هو المستورد.</p></div></section></div><section className="panel"><div className="panel-title"><h2>مكتبة خدمات كيرا</h2><span className="chip">للإضافة السريعة للمستندات</span></div>{rows.filter(r=>r.kind==='service').length?<Table><TableHeader><TableRow><TableHead>الخدمة</TableHead><TableHead>السعر</TableHead><TableHead>التفاصيل</TableHead><TableHead/></TableRow></TableHeader><TableBody>{rows.filter(r=>r.kind==='service').map(r=><TableRow key={r.id}><TableCell>{r.data.name}</TableCell><TableCell>{money(r.data.price,r.data.currency)}</TableCell><TableCell>{r.data.details}</TableCell><TableCell><button className="text-button" onClick={()=>setEdit({kind:'service',row:r})}>تعديل</button></TableCell></TableRow>)}</TableBody></Table>:<EmptyState title="خدماتك جاهزة لإعادة الاستخدام" text="أضف باقات كيرا وأسعارها لتختارها أثناء إعداد المستند."/>}</section></>}
-</>}
-</main><footer className="app-footer">KIRA STUDIO <span>BUILT FOR THE WAY WE WORK.</span></footer></SidebarInset>
-<Sheet open={!!selected} onOpenChange={v=>!v&&setClient(null)}><SheetContent side="left" className="client-sheet" dir="rtl"><SheetHeader><SheetTitle>{selected?.data.name}</SheetTitle><SheetDescription>ملف العميل · كل التفاصيل في مكان واحد</SheetDescription></SheetHeader>{selected&&<><div className="client-overview"><span className="avatar large">{selected.data.name.slice(0,2)}</span><div><h2>{selected.data.name}</h2><p className="muted">{selected.data.industry||'بدون تصنيف'} · {ownerName(selected.owner)}</p></div><Badge text={selected.data.status}/></div><div className="contact-grid">{selected.data.contact&&<span><Users size={15}/>{selected.data.contact}</span>}{selected.data.phone&&<a href={'tel:'+selected.data.phone}><Phone size={15}/><bdi>{selected.data.phone}</bdi></a>}{selected.data.email&&<a href={'mailto:'+selected.data.email}><Mail size={15}/>{selected.data.email}</a>}</div><div className="inline-actions sheet-actions">{allowed('note')&&<button className="primary" onClick={()=>add('note',selected.id)}><Plus size={16}/> تسجيل تواصل</button>}{allowed('task')&&<button className="secondary" onClick={()=>add('task',selected.id)}>متابعة</button>}{allowed('document')&&<button className="secondary" onClick={()=>add('document',selected.id)}>مستند جديد</button>}{allowed('client')&&<button className="icon-button" aria-label="تعديل العميل" onClick={()=>setEdit({kind:'client',row:selected})}><Pencil size={16}/></button>}</div><Tabs defaultValue="overview" dir="rtl" className="client-tabs"><TabsList variant="line"><TabsTrigger value="overview">النشاط</TabsTrigger><TabsTrigger value="deals">الفرص</TabsTrigger><TabsTrigger value="tasks">المتابعات</TabsTrigger><TabsTrigger value="documents">المستندات</TabsTrigger><TabsTrigger value="projects">المشروعات</TabsTrigger></TabsList><TabsContent value="overview">{selected.data.notes&&<p className="client-notes">{selected.data.notes}</p>}{rows.filter(r=>r.kind==='note'&&r.clientId===selected.id).map(r=><div className="note-card" key={r.id}><div className="line-title"><b>{r.data.title}</b><Badge text={r.data.channel}/></div><p>{r.data.body}</p><small>{ownerName(r.owner)} · {new Date(r.updatedAt).toLocaleDateString('ar-EG')}</small></div>)}<div className="timeline">{activities.filter(a=>a.clientId===selected.id).map(a=><div key={a.id}><span className="timeline-dot"/><b>{a.message}</b><small>{a.actor} · {new Date(a.createdAt).toLocaleString('ar-EG')}</small></div>)}</div></TabsContent><TabsContent value="deals"><div className="inline-actions">{allowed('deal')&&<button className="secondary" onClick={()=>add('deal',selected.id)}>إضافة فرصة</button>}</div>{deals.filter(r=>r.clientId===selected.id).map(r=><div className="related-card" key={r.id}><button onClick={()=>setEdit({kind:'deal',row:r})}><h3>{r.data.title}</h3><span>{money(r.data.value,r.data.currency)}</span></button><Badge text={r.data.stage}/>{r.data.stage==='مكتسبة'&&allowed('project')&&<button className="text-button" onClick={()=>add('project',selected.id,{title:r.data.title,notes:r.data.notes,dealId:r.id})}>بدء مشروع</button>}{allowed('document')&&<button className="text-button" onClick={()=>add('document',selected.id,{title:'عرض سعر · '+r.data.title,dealId:r.id,currency:r.data.currency,items:[{name:r.data.title,details:r.data.notes,qty:1,price:r.data.value}]})}>عرض سعر</button>}</div>)}</TabsContent><TabsContent value="tasks">{taskList(tasks.filter(r=>r.clientId===selected.id))}</TabsContent><TabsContent value="documents">{docList(docs.filter(r=>r.clientId===selected.id))}</TabsContent><TabsContent value="projects">{projects.filter(r=>r.clientId===selected.id).map(r=><div className="related-card" key={r.id}><button onClick={()=>setEdit({kind:'project',row:r})}>{r.data.title}</button><Badge text={r.data.status}/></div>)}</TabsContent></Tabs></>}</SheetContent></Sheet>
-{detail&&<Sheet open onOpenChange={v=>!v&&setDetail(null)}><SheetContent side="left" dir="rtl" className="client-sheet"><SheetHeader><SheetTitle>{detail.title}</SheetTitle><SheetDescription>اضغط على أي سجل لفتح تفاصيله.</SheetDescription></SheetHeader><div className="padded">{detail.items.length?detail.items.map(r=><button className="related-card drill-row" key={r.id} onClick={()=>openDetail(r)}><b>{r.data.name||r.data.title}</b><span>{r.kind==='document'?money(outstanding(r),r.data.currency):r.data.stage||r.data.status}</span><ArrowUpLeft size={16}/></button>):<EmptyState title="لا توجد سجلات" text="ستظهر التفاصيل هنا عند إضافة بيانات."/>}</div></SheetContent></Sheet>}
-{edit&&me&&<Editor key={edit.kind+(edit.row?.id||edit.row?.email||'new')} edit={edit} rows={rows} members={members} me={me} onClose={()=>setEdit(null)} onSave={save}/>}
-{preview&&<DocumentPreview row={preview} client={clients.find(r=>r.id===preview.clientId)} studio={studio} payments={rows.filter(r=>r.kind==='payment'&&r.data.documentId===preview.id)} onClose={()=>setPreview(null)} onEdit={allowed('document')?()=>{setEdit({kind:'document',row:preview});setPreview(null)}:undefined} onCopy={allowed('document')?(kind)=>{add('document',preview.clientId,{...preview.data,docKind:kind,title:docKinds[kind],number:'',status:'مسودة',date:day(),sourceId:preview.id});setPreview(null)}:undefined} onPay={allowed('payment')&&preview.data.docKind==='invoice'&&preview.data.status==='صادر'?()=>{add('payment',preview.clientId,{documentId:preview.id,amount:outstanding(preview)});setPreview(null)}:undefined}/>}
-</SidebarProvider>}
+import { Pipeline } from './pipeline';
+import { useState, useEffect } from 'react';
+import { supabase, asset, onlineStore, type Store } from '@/lib/supabase';
+import { Menu, Bell, ClipboardCheck, PanelRightClose, X } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Users,
+  Kanban,
+  FolderKanban,
+  Files,
+  ChartNoAxesCombined,
+  Plus,
+  Search,
+  ArrowUpLeft,
+  Check,
+  Clock,
+  Settings,
+  RefreshCw,
+  Phone,
+  Mail,
+  Download,
+  Copy,
+  Wallet,
+  LogOut,
+  Upload,
+  Briefcase,
+  AlertCircle,
+  Pencil,
+} from 'lucide-react';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/table';
+import { Progress } from '@/components/ui/progress';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
+import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
+import { Editor, Pick, type Edit } from './editor';
+import { day, stages, roles, docKinds, totals, money, canWrite, type Row, type Kind } from '@/lib/model';
+import { DocumentPreview } from './document-preview';
+import { importLegacy } from '@/lib/import-legacy';
+import { Finance } from './finance';
+import { ThemePicker, Overview, Status, Finder, matches, labels } from './enhancements';
+import { useWorkspace } from './use-workspace';
+const nav = [
+  ['نظرة عامة', LayoutDashboard],
+  ['العملاء', Users],
+  ['المبيعات', Kanban],
+  ['المشروعات', FolderKanban],
+  ['المستندات', Files],
+  ['الفريق والتقارير', ChartNoAxesCombined],
+  ['الإعدادات', Settings],
+  ['مالية الشركة', Wallet],
+  ['المتابعات', ClipboardCheck],
+] as const;
+const nums = (n: number) => new Intl.NumberFormat('ar-EG').format(n);
+function EmptyState({
+  title = 'لا توجد نتائج',
+  text = 'أضف أول سجل لبدء العمل.',
+  action,
+}: {
+  title?: string;
+  text?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <Empty className="empty">
+      <EmptyHeader>
+        <div className="empty-icon">
+          <Briefcase size={23} />
+        </div>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{text}</EmptyDescription>
+      </EmptyHeader>
+      {action}
+    </Empty>
+  );
+}
+function Badge({ text }: { text: string }) {
+  return (
+    <span
+      className={
+        'badge ' +
+        (['مكتسبة', 'مكتمل', 'مكتملة', 'مسددة', 'نشط'].includes(text)
+          ? 'success'
+          : ['مفقودة', 'متأخرة', 'عاجلة'].includes(text)
+            ? 'danger'
+            : ['تفاوض', 'بانتظار العميل', 'صادر'].includes(text)
+              ? 'amber'
+              : '')
+      }
+    >
+      {text}
+    </span>
+  );
+}
+export default function Workspace({
+  store = onlineStore,
+  exitTour,
+}: {
+  store?: Store;
+  exitTour?: () => void;
+}) {
+  const { data, load, loading, error, online, synced } = useWorkspace(store);
+  const [mobile, showMenu] = useState(false),
+    [collapsed, collapse] = useState(false),
+    [finder, find] = useState(false);
+  const [page, setPage] = useState(0),
+    [q, setQ] = useState(''),
+    [filter, setFilter] = useState(''),
+    [ownerFilter, setOwnerFilter] = useState(''),
+    [edit, setEdit] = useState<Edit | null>(null),
+    [client, setClient] = useState<string | null>(null),
+    [selectedPreview, setPreview] = useState<Row | null>(null),
+    [busy, setBusy] = useState(false),
+    [view, setView] = useState('board');
+  const [detail, setDetail] = useState<{ title: string; items: Row[] } | null>(null);
+  const { rows, members, activities, me } = data;
+  const clients = rows.filter((r) => r.kind === 'client'),
+    deals = rows.filter((r) => r.kind === 'deal'),
+    tasks = rows.filter((r) => r.kind === 'task'),
+    docs = rows.filter((r) => r.kind === 'document'),
+    projects = rows.filter((r) => r.kind === 'project');
+  const selected = clients.find((r) => r.id === client);
+  const today = day();
+  const preview = selectedPreview && docs.find((d) => d.id === selectedPreview.id);
+  const names = new Map(clients.map((c) => [c.id, c.data.name]));
+  const clientName = (id: string) => names.get(id) || '—';
+  const ownerName = (email: string) => members.find((m) => m.email === email)?.name || email;
+  const allowed = (k: Kind) => !!me && canWrite(me.role, k);
+  const studio = rows.find((r) => r.kind === 'settings');
+  const tour = !!exitTour;
+  const canEdit = (r: Row) =>
+    allowed(r.kind) && (me?.role !== 'sales' || (r.owner === me?.email && r.data.docKind !== 'invoice'));
+  const visible = (i: number) =>
+    me &&
+    (i !== 6 || me.role === 'admin') &&
+    (i !== 7 || ['admin', 'finance'].includes(me.role)) &&
+    (![2, 4].includes(i) || me.role !== 'delivery');
+  function go(n: number, f = '') {
+    setPage(n);
+    setQ('');
+    setFilter(f);
+    setOwnerFilter('');
+    showMenu(false);
+    setDetail(null);
+    window.scrollTo({ top: 0 });
+  }
+  useEffect(() => {
+    if (!me || !visible(page)) go(0);
+    setClient(null);
+    setDetail(null);
+    setPreview(null);
+    setEdit(null);
+    find(false);
+  }, [me?.email, me?.role]);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (me && !document.querySelector('[role=dialog]')) find(true);
+      }
+    }
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [me]);
+  useEffect(() => {
+    const mc = (document as any).modelContext;
+    if (tour || !me || !mc?.registerTool) return;
+    const c = new AbortController();
+    Promise.resolve(
+      mc.registerTool(
+        {
+          name: 'search_kira_clients',
+          title: 'البحث عن عميل',
+          description:
+            'Search visible clients by name and update the clients view. Does not mutate records.',
+          inputSchema: {
+            type: 'object',
+            properties: { query: { type: 'string' } },
+            required: ['query'],
+            additionalProperties: false,
+          },
+          annotations: { readOnlyHint: true, untrustedContentHint: true },
+          execute: (v: any) => {
+            if (typeof v?.query !== 'string' || v.query.length > 200) throw Error('Invalid query');
+            go(1);
+            setQ(v.query);
+            return {
+              clients: clients
+                .filter((r) => r.data.name.includes(v.query))
+                .map((r) => ({ id: r.id, name: r.data.name })),
+            };
+          },
+        },
+        { signal: c.signal },
+      ),
+    ).catch(() => {});
+    return () => c.abort();
+  }, [clients.map((c) => c.id + ':' + c.version).join(',')]);
+  async function mutate(p: any) {
+    return store.saveRecord(p);
+  }
+  async function save(p: any) {
+    await mutate(p);
+    await load(true);
+    toast.success(tour ? 'تم التعديل في الجولة فقط' : 'تم الحفظ في مساحة كيرا');
+  }
+  async function quick(r: Row, patch: any) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await save({
+        kind: r.kind,
+        id: r.id,
+        version: r.version,
+        owner: r.owner,
+        clientId: r.clientId,
+        data: { ...r.data, ...patch },
+      });
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function canMove(r: Row) {
+    return allowed('deal') && (me?.role === 'admin' || r.owner === me?.email);
+  }
+  async function moveDeal(id: string, stage: string) {
+    const r = deals.find((x) => x.id === id);
+    if (!r || !canMove(r) || busy || r.data.stage === stage) return;
+    if (filter) setFilter('');
+    if (stage === 'مفقودة') {
+      setEdit({ kind: 'deal', row: r, data: { stage, lostReason: '' } });
+      return;
+    }
+    await quick(r, { stage });
+  }
+  function openDetail(input: Row) {
+    const r = rows.find((x) => x.id === input.id);
+    if (!r) return;
+    setDetail(null);
+    if (r.kind === 'client') setClient(r.id);
+    else if (r.kind === 'document') setPreview(r);
+    else if (r.kind === 'note') setClient(r.clientId);
+    else if (canEdit(r)) setEdit({ kind: r.kind, row: r });
+    else setClient(r.clientId);
+  }
+  function add(kind: Kind, clientId = '', seed: any = {}) {
+    setEdit({
+      kind,
+      clientId,
+      data: kind === 'document' ? { terms: studio?.data.terms || '', ...seed } : seed,
+    });
+  }
+  const matching = (r: Row) =>
+    matches(r, q, clientName(r.clientId)) && (!ownerFilter || r.owner === ownerFilter);
+  const outstanding = (d: Row) =>
+    Math.max(
+      0,
+      Math.round(
+        (totals(d.data).total -
+          rows
+            .filter((r) => r.kind === 'payment' && r.data.documentId === d.id)
+            .reduce((n, r) => n + r.data.amount, 0)) *
+          100,
+      ) / 100,
+    );
+  function grouped(rs: Row[], value: (r: Row) => number, currency: (r: Row) => string) {
+    const sums: Record<string, number> = {};
+    rs.forEach((r) => {
+      const c = currency(r);
+      sums[c] = (sums[c] || 0) + value(r);
+    });
+    return (
+      Object.entries(sums)
+        .map(([c, v]) => money(v, c))
+        .join(' / ') || money(0)
+    );
+  }
+  const openDeals = deals.filter((r) => !['مكتسبة', 'مفقودة'].includes(r.data.stage));
+  const pendingTasks = tasks
+    .filter((r) => r.data.status !== 'مكتملة')
+    .sort((a, b) => (a.data.due || '9999').localeCompare(b.data.due || '9999'));
+  const invoices = docs.filter((r) => r.data.docKind === 'invoice' && r.data.status === 'صادر');
+  function toolbar(extra?: React.ReactNode) {
+    return (
+      <div className="toolbar">
+        <div className="search">
+          <Search size={17} />
+          <input
+            aria-label="البحث"
+            placeholder="ابحث باسم العميل أو التفاصيل…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div className="toolbar-controls">
+          {extra}
+          <Pick
+            label="تصفية حسب المسؤول"
+            value={ownerFilter}
+            onChange={setOwnerFilter}
+            options={[
+              { value: '', label: 'كل المسؤولين' },
+              ...members.map((m) => ({ value: m.email, label: m.name })),
+            ]}
+          />
+        </div>
+      </div>
+    );
+  }
+  function taskList(list: Row[]) {
+    return list.length ? (
+      <div className="task-list">
+        {list.map((r) => (
+          <div className="task-row" key={r.id}>
+            <button
+              className={'task-check ' + (r.data.status === 'مكتملة' ? 'done' : '')}
+              aria-label={r.data.status === 'مكتملة' ? 'إعادة فتح المتابعة' : 'إتمام المتابعة'}
+              disabled={!canEdit(r) || busy}
+              onClick={() => quick(r, { status: r.data.status === 'مكتملة' ? 'مفتوحة' : 'مكتملة' })}
+            >
+              {r.data.status === 'مكتملة' && <Check size={14} />}
+            </button>
+            <button className="task-text" onClick={() => openDetail(r)}>
+              <b>{r.data.title}</b>
+              <small>
+                {clientName(r.clientId)} · {ownerName(r.owner)}
+              </small>
+            </button>
+            <span
+              className={
+                r.data.due && r.data.due < today && r.data.status !== 'مكتملة' ? 'late' : 'muted'
+              }
+            >
+              {r.data.due || 'بدون موعد'}
+            </span>
+            {r.data.priority === 'عاجلة' && <Badge text="عاجلة" />}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <EmptyState title="كل شيء تحت السيطرة" text="لا توجد متابعات في هذه القائمة." />
+    );
+  }
+  function docList(list: Row[]) {
+    return list.length ? (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>المستند</TableHead>
+            <TableHead>العميل</TableHead>
+            <TableHead>القيمة</TableHead>
+            <TableHead>الحالة</TableHead>
+            <TableHead>التاريخ</TableHead>
+            <TableHead>الإجراء</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {list.map((r) => (
+            <TableRow key={r.id}>
+              <TableCell>
+                <button className="cell-title" onClick={() => setPreview(r)}>
+                  {r.data.title}
+                </button>
+                <small className="cell-sub" dir="ltr">
+                  {r.data.number || 'مسودة بدون رقم'}
+                </small>
+              </TableCell>
+              <TableCell>
+                <button onClick={() => setClient(r.clientId)}>{clientName(r.clientId)}</button>
+              </TableCell>
+              <TableCell>{money(totals(r.data).total, r.data.currency)}</TableCell>
+              <TableCell>
+                <Badge
+                  text={
+                    r.data.docKind === 'invoice' && r.data.status === 'صادر' && outstanding(r) === 0
+                      ? 'مسددة'
+                      : r.data.status
+                  }
+                />
+              </TableCell>
+              <TableCell>{r.data.date || '—'}</TableCell>
+              <TableCell>
+                <button className="text-button" onClick={() => setPreview(r)}>
+                  فتح <ArrowUpLeft size={14} />
+                </button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    ) : (
+      <EmptyState
+        title="مستنداتك تبدأ من هنا"
+        text="أنشئ عرض سعر أو عقدًا أو فاتورة مرتبطة بعميل."
+        action={
+          allowed('document') && (
+            <button className="primary" onClick={() => add('document', client || '')}>
+              إنشاء مستند
+            </button>
+          )
+        }
+      />
+    );
+  }
+  const headerAction =
+    page === 8 || (page === 0 && !allowed('client') && allowed('task'))
+      ? ['task', 'متابعة جديدة']
+      : page === 0 && !allowed('client')
+        ? ['document', 'إنشاء مستند']
+        : page === 0 || page === 1
+          ? ['client', 'إضافة عميل']
+          : page === 2
+            ? ['deal', 'فرصة جديدة']
+            : page === 3
+              ? ['project', 'مشروع جديد']
+              : page === 4
+                ? ['document', 'إنشاء مستند']
+                : page === 5
+                  ? ['member', 'إضافة عضو']
+                  : ['service', 'إضافة خدمة'];
+  const due = [
+    ...pendingTasks,
+    ...openDeals,
+    ...projects.filter((r) => r.data.status !== 'مكتمل'),
+    ...invoices.filter((r) => outstanding(r) > 0),
+  ]
+    .filter((r) => r.data.due)
+    .sort((a, b) => a.data.due.localeCompare(b.data.due));
+  const reminders = due.filter((r) => r.data.due <= today);
+  const drill = (title: string, items: Row[]) => setDetail({ title, items });
 
+  async function logout() {
+    if (exitTour) return exitTour();
+    const { error } = await supabase!.auth.signOut({ scope: 'local' });
+    if (error) toast.error('تعذر تسجيل الخروج. أعد المحاولة.');
+  }
+  const logoutButton = (
+    <button
+      className="quit"
+      onClick={logout}
+      title={tour ? 'إنهاء الجولة' : 'تسجيل الخروج'}
+      aria-label={tour ? 'إنهاء الجولة' : 'تسجيل الخروج'}
+    >
+      <LogOut size={18} />
+    </button>
+  );
+  const menu = me && (
+    <>
+      <div className="rail-logo">
+        <img src={asset('kira-logo.webp')} alt="Kira" />
+        <small>WORKSPACE</small>
+        <button
+          aria-label={collapsed ? 'توسيع القائمة' : 'طي القائمة'}
+          onClick={() => collapse(!collapsed)}
+        >
+          <PanelRightClose size={18} />
+        </button>
+      </div>
+      <nav>
+        {[
+          [0, 8, 1, 2, 3, 4],
+          [7, 5, 6],
+        ].map((group, i) => (
+          <div key={i}>
+            <p>{i ? 'الإدارة' : 'مساحة العمل'}</p>
+            {group.filter(visible).map((n) => {
+              const [title, Icon] = nav[n];
+              return (
+                <button
+                  key={n}
+                  aria-current={page === n ? 'page' : undefined}
+                  title={title}
+                  onClick={() => go(n)}
+                >
+                  <Icon size={19} />
+                  <span>{title}</span>
+                  {n === 8 && pendingTasks.length > 0 && <small>{pendingTasks.length}</small>}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+      <button className="rail-team" title="حالة الفريق" onClick={() => go(5)}>
+        <i className={'online-dot ' + (online ? 'here' : '')} />
+        <span>
+          {online ? (tour ? 'محاكاة الحضور' : 'متصل الآن') + ' · ' + online.length : 'الحضور غير متاح'}
+        </span>
+      </button>
+      <div className="rail-user">
+        <span className="face">{me.name.slice(0, 1)}</span>
+        <div>
+          <b>{me.name}</b>
+          <small>{roles[me.role]}</small>
+        </div>
+        {logoutButton}
+      </div>
+    </>
+  );
+  return (
+    <div className={'studio ' + (collapsed ? 'compact' : '')}>
+      <Toaster position="bottom-left" richColors />
+      {me && (
+        <>
+          <aside className="rail">{menu}</aside>
+          <Sheet open={mobile} onOpenChange={showMenu}>
+            <SheetContent className="rail drawer" side="right" dir="rtl">
+              <SheetTitle className="sr-only">مساحة العمل</SheetTitle>
+              <SheetDescription className="sr-only">اختار القسم</SheetDescription>
+              {menu}
+            </SheetContent>
+          </Sheet>
+        </>
+      )}
+      <div className="desk">
+        {tour && (
+          <div className="tour-bar">
+            جولة تجريبية · بيانات وحضور افتراضيان · لا يتم الحفظ
+            <button onClick={exitTour}>
+              إنهاء الجولة <X size={14} />
+            </button>
+          </div>
+        )}
+        {me && (
+          <header className="desk-top">
+            <button
+              aria-label="فتح القائمة"
+              className="round mobile-menu"
+              onClick={() => showMenu(true)}
+            >
+              <Menu size={20} />
+            </button>
+            <button aria-label="بحث في مساحة العمل" className="command" onClick={() => find(true)}>
+              <Search size={17} />
+              <span>ابحث في مساحة العمل</span>
+              <kbd dir="ltr">Ctrl K</kbd>
+            </button>
+            <div className="spacer" />
+            <span className="sync-text">
+              {error ? 'غير متزامن' : tour ? 'محاكاة محلية' : 'آخر تحديث ' + synced}
+            </span>
+            <button className="round" aria-label="تحديث البيانات" onClick={() => load(true)}>
+              <RefreshCw size={17} />
+            </button>
+            <ThemePicker />
+            <button
+              className="round alert"
+              title="المواعيد المستحقة والمتأخرة"
+              aria-label="تنبيهات المواعيد"
+              onClick={() => drill('مواعيد اليوم والمتأخرات', reminders)}
+            >
+              <Bell size={19} />
+              {!!reminders.length && <small>{reminders.length}</small>}
+            </button>
+          </header>
+        )}
+        <main key={page} className="work-area">
+          {error && (
+            <div className="error-banner" role="alert">
+              <AlertCircle size={18} />
+              <span>{error}</span>
+              <button className="secondary" onClick={() => load()}>
+                إعادة المحاولة
+              </button>
+              {!me && logoutButton}
+            </div>
+          )}
+          {loading ? (
+            <div className="metrics">
+              {[1, 2, 3, 4].map((n) => (
+                <Skeleton key={n} className="h-36 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : (
+            me && (
+              <>
+                <div className="heading">
+                  <div>
+                    <h1>
+                      {page === 0 ? 'أهلًا، ' + me.name.split(' ')[0] : nav[page][0]}
+                      <em>.</em>
+                    </h1>
+                    <p>
+                      {page === 0
+                        ? new Date().toLocaleDateString('ar-EG', {
+                            timeZone: 'Africa/Cairo',
+                            weekday: 'long',
+                            day: 'numeric',
+                            month: 'long',
+                            year: 'numeric',
+                          })
+                        : [
+                            '',
+                            clients.length + ' عميل في سجلاتك',
+                            openDeals.length + ' فرصة مفتوحة',
+                            projects.filter((r) => r.data.status !== 'مكتمل').length +
+                              ' مشروعات غير مكتملة',
+                            'عروض الأسعار والعقود والفواتير والتحصيل',
+                            'حالة الاتصال حسب آخر ٤٥ ثانية من النشاط في تبويب ظاهر',
+                            'هوية الاستوديو والخدمات والنسخ الاحتياطي',
+                            'المصروفات والمرتبات والأصول والمستحقات',
+                            pendingTasks.filter((r) => r.data.due && r.data.due < today).length +
+                              ' متأخرة من ' +
+                              pendingTasks.length +
+                              ' متابعة مفتوحة',
+                          ][page]}
+                    </p>
+                  </div>
+                  {me &&
+                    page !== 7 &&
+                    !(tour && page === 5) &&
+                    (headerAction[0] === 'member'
+                      ? me.role === 'admin'
+                      : allowed(headerAction[0] as Kind)) && (
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          headerAction[0] === 'member'
+                            ? setEdit({ kind: 'member' })
+                            : add(headerAction[0] as Kind)
+                        }
+                      >
+                        <Plus size={18} />
+                        {headerAction[1]}
+                      </button>
+                    )}
+                </div>
+                {page === 0 && (
+                  <Overview
+                    rows={rows}
+                    members={members}
+                    activities={activities}
+                    me={me}
+                    online={online}
+                    name={clientName}
+                    go={go}
+                    open={openDetail}
+                    drill={drill}
+                    due={due}
+                    balance={outstanding}
+                    showClient={setClient}
+                    tour={tour}
+                    busy={busy}
+                    toggle={(r) => quick(r, { status: 'مكتملة' })}
+                  />
+                )}
+                {page === 8 && (
+                  <>
+                    {toolbar(
+                      <>
+                        <Pick
+                          label="حالة المتابعة"
+                          value={filter}
+                          onChange={setFilter}
+                          options={[
+                            { value: '', label: 'كل المتابعات' },
+                            'مفتوحة',
+                            'متأخرة',
+                            'اليوم',
+                            'عاجلة',
+                            'مكتملة',
+                          ]}
+                        />
+                        <button
+                          className="secondary"
+                          aria-pressed={ownerFilter === me.email}
+                          onClick={() => setOwnerFilter(ownerFilter === me.email ? '' : me.email)}
+                        >
+                          مهامي
+                        </button>
+                      </>,
+                    )}
+                    <section className="panel">
+                      {taskList(
+                        [...pendingTasks, ...tasks.filter((r) => r.data.status === 'مكتملة')]
+                          .filter(matching)
+                          .filter(
+                            (r) =>
+                              !filter ||
+                              r.data.status === filter ||
+                              (r.data.status !== 'مكتملة' &&
+                                ((filter === 'متأخرة' && r.data.due && r.data.due < today) ||
+                                  (filter === 'اليوم' && r.data.due === today) ||
+                                  (filter === 'عاجلة' && r.data.priority === 'عاجلة'))),
+                          ),
+                      )}
+                    </section>
+                  </>
+                )}
+                {page === 7 && ['admin', 'finance'].includes(me.role) && (
+                  <Finance request={store.financeRequest} rows={rows} onDocument={setPreview} />
+                )}
+                {page === 1 && (
+                  <>
+                    {toolbar(
+                      <Pick
+                        value={filter}
+                        onChange={setFilter}
+                        label="حالة العميل"
+                        options={[{ value: '', label: 'كل الحالات' }, 'نشط', 'محتمل', 'مؤرشف']}
+                      />,
+                    )}
+                    <div className="panel">
+                      {clients.filter(matching).filter((r) => !filter || r.data.status === filter)
+                        .length ? (
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>العميل</TableHead>
+                              <TableHead>جهة التواصل</TableHead>
+                              <TableHead>المسؤول</TableHead>
+                              <TableHead>الفرص</TableHead>
+                              <TableHead>الحالة</TableHead>
+                              <TableHead />
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {clients
+                              .filter(matching)
+                              .filter((r) => !filter || r.data.status === filter)
+                              .map((r) => (
+                                <TableRow key={r.id}>
+                                  <TableCell>
+                                    <button className="client-cell" onClick={() => setClient(r.id)}>
+                                      <span className="avatar">{r.data.name.slice(0, 2)}</span>
+                                      <span>
+                                        <b>{r.data.name}</b>
+                                        <small>{r.data.industry || 'بدون تصنيف'}</small>
+                                      </span>
+                                    </button>
+                                  </TableCell>
+                                  <TableCell>
+                                    {r.data.contact || '—'}
+                                    <small className="cell-sub" dir="ltr">
+                                      {r.data.phone}
+                                    </small>
+                                  </TableCell>
+                                  <TableCell>{ownerName(r.owner)}</TableCell>
+                                  <TableCell>
+                                    {nums(deals.filter((d) => d.clientId === r.id).length)}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge text={r.data.status} />
+                                  </TableCell>
+                                  <TableCell>
+                                    <button
+                                      aria-label={'فتح ' + r.data.name}
+                                      className="icon-button"
+                                      onClick={() => setClient(r.id)}
+                                    >
+                                      <ArrowUpLeft size={18} />
+                                    </button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                          </TableBody>
+                        </Table>
+                      ) : (
+                        <EmptyState
+                          title="ابدأ بعلاقة جديدة"
+                          text="أضف بيانات العميل مرة واحدة واستخدمها في كل فرصة ومستند."
+                          action={
+                            allowed('client') && (
+                              <button className="primary" onClick={() => add('client')}>
+                                إضافة عميل
+                              </button>
+                            )
+                          }
+                        />
+                      )}
+                    </div>
+                  </>
+                )}
+                {page === 2 && (
+                  <>
+                    {toolbar(
+                      <>
+                        <Pick
+                          label="مرحلة الفرصة"
+                          value={filter}
+                          onChange={setFilter}
+                          options={[{ value: '', label: 'كل المراحل' }, ...stages]}
+                        />
+                        <div className="view-switch">
+                          <button
+                            className={view === 'board' ? 'active' : ''}
+                            onClick={() => setView('board')}
+                          >
+                            لوحة
+                          </button>
+                          <button
+                            className={view === 'table' ? 'active' : ''}
+                            onClick={() => setView('table')}
+                          >
+                            جدول
+                          </button>
+                        </div>
+                      </>,
+                    )}
+                    {view === 'board' ? (
+                      <Pipeline
+                        deals={deals.filter(matching)}
+                        filter={filter}
+                        busy={busy}
+                        canMove={canMove}
+                        create={allowed('deal') ? (stage) => add('deal', '', { stage }) : undefined}
+                        onMove={moveDeal}
+                        clientName={clientName}
+                        ownerName={ownerName}
+                        setClient={setClient}
+                        openDetail={openDetail}
+                        grouped={grouped}
+                      />
+                    ) : (
+                      <div className="panel">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>الفرصة</TableHead>
+                              <TableHead>العميل</TableHead>
+                              <TableHead>القيمة</TableHead>
+                              <TableHead>المرحلة</TableHead>
+                              <TableHead>المتابعة</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {deals
+                              .filter(matching)
+                              .filter((r) => !filter || r.data.stage === filter)
+                              .map((r) => (
+                                <TableRow key={r.id}>
+                                  <TableCell>
+                                    <button className="cell-title" onClick={() => openDetail(r)}>
+                                      {r.data.title}
+                                    </button>
+                                  </TableCell>
+                                  <TableCell>{clientName(r.clientId)}</TableCell>
+                                  <TableCell>{money(r.data.value, r.data.currency)}</TableCell>
+                                  <TableCell>
+                                    <Badge text={r.data.stage} />
+                                  </TableCell>
+                                  <TableCell>
+                                    {r.data.nextAction || '—'}
+                                    <small className="cell-sub">{r.data.due}</small>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                          </TableBody>
+                        </Table>
+                        {!deals.filter(matching).filter((r) => !filter || r.data.stage === filter)
+                          .length && (
+                          <EmptyState
+                            title="لا توجد فرص مطابقة"
+                            text="جرّب تغيير البحث أو إضافة فرصة."
+                          />
+                        )}
+                      </div>
+                    )}
+                    <p className="section-note">
+                      اسحب الكارت بين المراحل، أو استخدم قائمة النقل. الخسارة تتطلب سببًا قبل الحفظ.
+                      المبالغ بعملاتها الأصلية.
+                    </p>
+                  </>
+                )}
+                {page === 3 && (
+                  <>
+                    {toolbar(
+                      <Pick
+                        value={filter}
+                        onChange={setFilter}
+                        label="حالة المشروع"
+                        options={[
+                          { value: '', label: 'كل الحالات' },
+                          'لم يبدأ',
+                          'قيد التنفيذ',
+                          'بانتظار العميل',
+                          'مكتمل',
+                        ]}
+                      />,
+                    )}
+                    <div className="project-grid">
+                      {projects
+                        .filter(matching)
+                        .filter((r) => !filter || r.data.status === filter)
+                        .map((r) => {
+                          const ts = tasks.filter((t) => t.data.projectId === r.id),
+                            complete = ts.filter((t) => t.data.status === 'مكتملة').length;
+                          return (
+                            <section className="panel project-card" key={r.id}>
+                              <div className="line-title">
+                                <FolderKanban size={22} />
+                                <Badge text={r.data.status} />
+                              </div>
+                              <h2>
+                                <button onClick={() => openDetail(r)}>{r.data.title}</button>
+                              </h2>
+                              <button className="muted" onClick={() => setClient(r.clientId)}>
+                                {clientName(r.clientId)}
+                              </button>
+                              <p>{r.data.notes || 'أضف نطاق العمل والتسليمات.'}</p>
+                              <div className="line-title">
+                                <small>التسليمات المكتملة</small>
+                                <small>
+                                  {nums(complete)} / {nums(ts.length)}
+                                </small>
+                              </div>
+                              <Progress value={ts.length ? (complete / ts.length) * 100 : 0} />
+                              <div className="line-title">
+                                <small>{r.data.due || 'بدون موعد تسليم'}</small>
+                                <span className="mini-avatar" title={ownerName(r.owner)}>
+                                  {ownerName(r.owner).slice(0, 1)}
+                                </span>
+                              </div>
+                              {allowed('task') && (
+                                <button
+                                  className="text-button"
+                                  onClick={() => add('task', r.clientId, { projectId: r.id })}
+                                >
+                                  <Plus size={15} /> إضافة مهمة تسليم
+                                </button>
+                              )}
+                            </section>
+                          );
+                        })}
+                    </div>
+                    {!projects.filter(matching).filter((r) => !filter || r.data.status === filter)
+                      .length && (
+                      <div className="panel">
+                        <EmptyState
+                          title="مساحة للأفكار التي تتحقق"
+                          text="أنشئ مشروعًا للعميل، ثم أضف مهام التسليم لتتابع تقدمه."
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+                {page === 4 && (
+                  <>
+                    {toolbar(
+                      <Pick
+                        label="نوع المستند"
+                        value={filter}
+                        onChange={setFilter}
+                        options={[
+                          { value: '', label: 'كل المستندات' },
+                          ...Object.entries(docKinds).map(([value, label]) => ({ value, label })),
+                        ]}
+                      />,
+                    )}
+                    <div className="panel">
+                      {docList(
+                        docs.filter(matching).filter((r) => !filter || r.data.docKind === filter),
+                      )}
+                    </div>
+                    <div className="section-heading">
+                      <h2>التحصيل</h2>
+                      {allowed('payment') && (
+                        <button className="secondary" onClick={() => add('payment')}>
+                          <Plus size={16} /> تسجيل دفعة
+                        </button>
+                      )}
+                    </div>
+                    <div className="panel">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>الفاتورة</TableHead>
+                            <TableHead>العميل</TableHead>
+                            <TableHead>المتبقي</TableHead>
+                            <TableHead>الاستحقاق</TableHead>
+                            <TableHead>الحالة</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {invoices.filter(matching).map((r) => (
+                            <TableRow key={r.id}>
+                              <TableCell>
+                                <button onClick={() => setPreview(r)}>{r.data.number}</button>
+                              </TableCell>
+                              <TableCell>{clientName(r.clientId)}</TableCell>
+                              <TableCell>{money(outstanding(r), r.data.currency)}</TableCell>
+                              <TableCell>{r.data.due || '—'}</TableCell>
+                              <TableCell>
+                                <Badge
+                                  text={
+                                    outstanding(r) === 0
+                                      ? 'مسددة'
+                                      : r.data.due && r.data.due < today
+                                        ? 'متأخرة'
+                                        : 'بانتظار السداد'
+                                  }
+                                />
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      {!invoices.length && (
+                        <p className="padded muted">الفواتير الصادرة تظهر هنا مع المبالغ المتبقية.</p>
+                      )}
+                    </div>
+                  </>
+                )}
+                {page === 5 && (
+                  <>
+                    <div className="metrics">
+                      {[
+                        [
+                          'مكتسبة هذا الشهر',
+                          grouped(
+                            deals.filter(
+                              (r) =>
+                                r.data.stage === 'مكتسبة' &&
+                                r.data.closedAt?.slice(0, 7) === today.slice(0, 7),
+                            ),
+                            (r) => r.data.value,
+                            (r) => r.data.currency,
+                          ),
+                        ],
+                        [
+                          'معدل كسب المغلقة',
+                          deals.some((r) => ['مكتسبة', 'مفقودة'].includes(r.data.stage))
+                            ? `${nums(deals.filter((r) => r.data.stage === 'مكتسبة').length + deals.filter((r) => r.data.stage === 'مفقودة').length ? Math.round((deals.filter((r) => r.data.stage === 'مكتسبة').length / deals.filter((r) => ['مكتسبة', 'مفقودة'].includes(r.data.stage)).length) * 100) : 0)}٪`
+                            : '—',
+                        ],
+                        [
+                          'مشروعات جارية',
+                          nums(projects.filter((r) => r.data.status !== 'مكتمل').length),
+                        ],
+                        ['حسابات مفعّلة', nums(members.filter((m) => m.active).length)],
+                      ].map(([t, v]) => (
+                        <div className="metric" key={t}>
+                          <span>{t}</span>
+                          <strong className="money-metric">{v}</strong>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="panel">
+                      <div className="panel-title">
+                        <h2>الفريق ومسؤولياته</h2>
+                        <span className="chip">{nums(members.length)} أعضاء</span>
+                      </div>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>العضو</TableHead>
+                            <TableHead>الدور</TableHead>
+                            <TableHead>الفرص المفتوحة</TableHead>
+                            <TableHead>المتابعات</TableHead>
+                            <TableHead>الحساب</TableHead>
+                            <TableHead>الاتصال</TableHead>
+                            <TableHead />
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {members.map((m) => (
+                            <TableRow key={m.email}>
+                              <TableCell>
+                                <b>{m.name}</b>
+                                <small className="cell-sub">{m.email}</small>
+                              </TableCell>
+                              <TableCell>{roles[m.role]}</TableCell>
+                              <TableCell>
+                                {nums(openDeals.filter((r) => r.owner === m.email).length)}
+                              </TableCell>
+                              <TableCell>
+                                {nums(pendingTasks.filter((r) => r.owner === m.email).length)}
+                              </TableCell>
+                              <TableCell>
+                                <Badge text={m.active ? 'نشط' : 'موقوف'} />
+                              </TableCell>
+                              <TableCell>
+                                <Status member={m} online={online} />
+                              </TableCell>
+                              <TableCell>
+                                {!tour && me.role === 'admin' && (
+                                  <button
+                                    className="icon-button"
+                                    aria-label={'تعديل ' + m.name}
+                                    onClick={() => setEdit({ kind: 'member', row: m })}
+                                  >
+                                    <Pencil size={16} />
+                                  </button>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    <p className="section-note">
+                      المؤشرات محسوبة من السجلات المتاحة لصلاحياتك. معدل الكسب = المكتسبة ÷ جميع الفرص
+                      المغلقة، عبر كل الفترات.
+                    </p>
+                  </>
+                )}
+                {page === 6 && me.role === 'admin' && (
+                  <>
+                    <div className="settings-grid">
+                      <section className="panel">
+                        <div className="panel-title">
+                          <h2>هوية المستندات</h2>
+                          <button
+                            className="text-button"
+                            onClick={() => setEdit({ kind: 'settings', row: studio })}
+                          >
+                            <Pencil size={15} /> تعديل
+                          </button>
+                        </div>
+                        <div className="padded">
+                          <h3>{studio?.data.name || 'Kira Studio'}</h3>
+                          <p className="muted">
+                            {studio?.data.email || 'أكمل بيانات الاستوديو قبل إصدار أول مستند.'}
+                          </p>
+                          <p className="muted">{studio?.data.address}</p>
+                          <img src={asset('kira-logo.webp')} className="settings-logo" alt="Kira" />
+                        </div>
+                      </section>
+                      {!tour && (
+                        <section className="panel">
+                          <div className="panel-title">
+                            <h2>نقل البيانات ونسخة احتياطية</h2>
+                            <Download size={18} />
+                          </div>
+                          <div className="padded">
+                            <p className="muted">
+                              نزّل نسخة من السجلات المتاحة لك، أو استورد نسخة JSON من Glitch CRM القديم.
+                              الاستيراد يضيف البيانات ولا يمسح الموجود.
+                            </p>
+                            <div className="inline-actions">
+                              <button
+                                className="secondary"
+                                onClick={() => {
+                                  const blob = new Blob(
+                                    [
+                                      JSON.stringify(
+                                        {
+                                          schema: 'kira-export-v1',
+                                          exportedAt: new Date().toISOString(),
+                                          ...data,
+                                        },
+                                        null,
+                                        2,
+                                      ),
+                                    ],
+                                    { type: 'application/json' },
+                                  );
+                                  const a = document.createElement('a');
+                                  a.href = URL.createObjectURL(blob);
+                                  a.download = 'kira-backup-' + today + '.json';
+                                  a.click();
+                                  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                                }}
+                              >
+                                <Download size={16} /> تصدير نسخة
+                              </button>
+                              <label className="secondary import-label">
+                                <Upload size={16} />
+                                {busy ? 'جارٍ الاستيراد…' : 'استيراد Glitch'}
+                                <input
+                                  type="file"
+                                  accept=".json"
+                                  disabled={busy}
+                                  onChange={async (e) => {
+                                    const f = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!f) return;
+                                    setBusy(true);
+                                    try {
+                                      const result = await importLegacy(
+                                        JSON.parse(await f.text()),
+                                        rows,
+                                        me,
+                                        mutate,
+                                      );
+                                      toast.success(`تم استيراد ${result} سجل`);
+                                      await load(true);
+                                    } catch (e: any) {
+                                      toast.error(e.message);
+                                      await load(true);
+                                    } finally {
+                                      setBusy(false);
+                                    }
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            <p className="form-hint">
+                              الاستيراد يشمل العملاء والفرص. التواريخ القديمة غير الكاملة تحتاج مراجعة،
+                              والمسؤول الافتراضي هو المستورد.
+                            </p>
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                    <section className="panel">
+                      <div className="panel-title">
+                        <h2>مكتبة خدمات كيرا</h2>
+                        <span className="chip">للإضافة السريعة للمستندات</span>
+                      </div>
+                      {rows.filter((r) => r.kind === 'service').length ? (
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>الخدمة</TableHead>
+                              <TableHead>السعر</TableHead>
+                              <TableHead>التفاصيل</TableHead>
+                              <TableHead />
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {rows
+                              .filter((r) => r.kind === 'service')
+                              .map((r) => (
+                                <TableRow key={r.id}>
+                                  <TableCell>{r.data.name}</TableCell>
+                                  <TableCell>{money(r.data.price, r.data.currency)}</TableCell>
+                                  <TableCell>{r.data.details}</TableCell>
+                                  <TableCell>
+                                    <button
+                                      className="text-button"
+                                      onClick={() => setEdit({ kind: 'service', row: r })}
+                                    >
+                                      تعديل
+                                    </button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                          </TableBody>
+                        </Table>
+                      ) : (
+                        <EmptyState
+                          title="خدماتك جاهزة لإعادة الاستخدام"
+                          text="أضف باقات كيرا وأسعارها لتختارها أثناء إعداد المستند."
+                        />
+                      )}
+                    </section>
+                  </>
+                )}
+              </>
+            )
+          )}
+        </main>
+      </div>
+      {me && (
+        <>
+          {finder && (
+            <Finder
+              close={() => find(false)}
+              rows={rows}
+              name={clientName}
+              allow={allowed}
+              add={add}
+              open={openDetail}
+            />
+          )}
+          <Sheet open={!!selected} onOpenChange={(v) => !v && setClient(null)}>
+            <SheetContent side="left" className="client-sheet" dir="rtl">
+              <SheetHeader>
+                <SheetTitle>{selected?.data.name}</SheetTitle>
+                <SheetDescription>ملف العميل · كل التفاصيل في مكان واحد</SheetDescription>
+              </SheetHeader>
+              {selected && (
+                <>
+                  <div className="client-overview">
+                    <span className="avatar large">{selected.data.name.slice(0, 2)}</span>
+                    <div>
+                      <h2>{selected.data.name}</h2>
+                      <p className="muted">
+                        {selected.data.industry || 'بدون تصنيف'} · {ownerName(selected.owner)}
+                      </p>
+                    </div>
+                    <Badge text={selected.data.status} />
+                  </div>
+                  <div className="contact-grid">
+                    {selected.data.contact && (
+                      <span>
+                        <Users size={15} />
+                        {selected.data.contact}
+                      </span>
+                    )}
+                    {selected.data.phone && (
+                      <a href={'tel:' + selected.data.phone}>
+                        <Phone size={15} />
+                        <bdi>{selected.data.phone}</bdi>
+                      </a>
+                    )}
+                    {selected.data.email && (
+                      <a href={'mailto:' + selected.data.email}>
+                        <Mail size={15} />
+                        {selected.data.email}
+                      </a>
+                    )}
+                  </div>
+                  <div className="inline-actions sheet-actions">
+                    {allowed('note') && (
+                      <button className="primary" onClick={() => add('note', selected.id)}>
+                        <Plus size={16} /> تسجيل تواصل
+                      </button>
+                    )}
+                    {allowed('task') && (
+                      <button className="secondary" onClick={() => add('task', selected.id)}>
+                        متابعة
+                      </button>
+                    )}
+                    {allowed('document') && (
+                      <button className="secondary" onClick={() => add('document', selected.id)}>
+                        مستند جديد
+                      </button>
+                    )}
+                    {canEdit(selected) && (
+                      <button
+                        className="icon-button"
+                        aria-label="تعديل العميل"
+                        onClick={() => setEdit({ kind: 'client', row: selected })}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                    )}
+                  </div>
+                  <Tabs defaultValue="overview" dir="rtl" className="client-tabs">
+                    <TabsList variant="line">
+                      <TabsTrigger value="overview">النشاط</TabsTrigger>
+                      <TabsTrigger value="deals">الفرص</TabsTrigger>
+                      <TabsTrigger value="tasks">المتابعات</TabsTrigger>
+                      <TabsTrigger value="documents">المستندات</TabsTrigger>
+                      <TabsTrigger value="projects">المشروعات</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="overview">
+                      {selected.data.notes && <p className="client-notes">{selected.data.notes}</p>}
+                      {rows
+                        .filter((r) => r.kind === 'note' && r.clientId === selected.id)
+                        .map((r) => (
+                          <div className="note-card" key={r.id}>
+                            <div className="line-title">
+                              <b>{r.data.title}</b>
+                              <Badge text={r.data.channel} />
+                            </div>
+                            <p>{r.data.body}</p>
+                            <small>
+                              {ownerName(r.owner)} · {new Date(r.updatedAt).toLocaleDateString('ar-EG')}
+                            </small>
+                          </div>
+                        ))}
+                      <div className="timeline">
+                        {activities
+                          .filter((a) => a.clientId === selected.id)
+                          .map((a) => (
+                            <div key={a.id}>
+                              <span className="timeline-dot" />
+                              <b>{a.message}</b>
+                              <small>
+                                {a.actor} · {new Date(a.createdAt).toLocaleString('ar-EG')}
+                              </small>
+                            </div>
+                          ))}
+                      </div>
+                    </TabsContent>
+                    <TabsContent value="deals">
+                      <div className="inline-actions">
+                        {allowed('deal') && (
+                          <button className="secondary" onClick={() => add('deal', selected.id)}>
+                            إضافة فرصة
+                          </button>
+                        )}
+                      </div>
+                      {deals
+                        .filter((r) => r.clientId === selected.id)
+                        .map((r) => (
+                          <div className="related-card" key={r.id}>
+                            <button onClick={() => openDetail(r)}>
+                              <h3>{r.data.title}</h3>
+                              <span>{money(r.data.value, r.data.currency)}</span>
+                            </button>
+                            <Badge text={r.data.stage} />
+                            {r.data.stage === 'مكتسبة' && allowed('project') && (
+                              <button
+                                className="text-button"
+                                onClick={() =>
+                                  add('project', selected.id, {
+                                    title: r.data.title,
+                                    notes: r.data.notes,
+                                    dealId: r.id,
+                                  })
+                                }
+                              >
+                                بدء مشروع
+                              </button>
+                            )}
+                            {allowed('document') && (
+                              <button
+                                className="text-button"
+                                onClick={() =>
+                                  add('document', selected.id, {
+                                    title: 'عرض سعر · ' + r.data.title,
+                                    dealId: r.id,
+                                    currency: r.data.currency,
+                                    items: [
+                                      { name: r.data.title, details: '', qty: 1, price: r.data.value },
+                                    ],
+                                  })
+                                }
+                              >
+                                عرض سعر
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                    </TabsContent>
+                    <TabsContent value="tasks">
+                      {taskList(tasks.filter((r) => r.clientId === selected.id))}
+                    </TabsContent>
+                    <TabsContent value="documents">
+                      {docList(docs.filter((r) => r.clientId === selected.id))}
+                    </TabsContent>
+                    <TabsContent value="projects">
+                      {projects
+                        .filter((r) => r.clientId === selected.id)
+                        .map((r) => (
+                          <div className="related-card" key={r.id}>
+                            <button onClick={() => openDetail(r)}>{r.data.title}</button>
+                            <Badge text={r.data.status} />
+                          </div>
+                        ))}
+                    </TabsContent>
+                  </Tabs>
+                </>
+              )}
+            </SheetContent>
+          </Sheet>
+          {detail && (
+            <Sheet open onOpenChange={(v) => !v && setDetail(null)}>
+              <SheetContent side="left" dir="rtl" className="client-sheet">
+                <SheetHeader>
+                  <SheetTitle>{detail.title}</SheetTitle>
+                  <SheetDescription>اضغط على أي سجل لفتح تفاصيله.</SheetDescription>
+                </SheetHeader>
+                <div className="padded">
+                  {detail.items.some((x) => rows.some((r) => r.id === x.id)) ? (
+                    detail.items
+                      .map((x) => rows.find((r) => r.id === x.id))
+                      .filter((r): r is Row => !!r)
+                      .map((r) => (
+                        <button
+                          className="related-card drill-row"
+                          key={r.id}
+                          onClick={() => openDetail(r)}
+                        >
+                          <b>
+                            {r.data.name || r.data.title}
+                            <small className="cell-sub">
+                              {labels[r.kind]} {r.clientId ? ' · ' + clientName(r.clientId) : ''}{' '}
+                              {r.data.due ? ' · ' + r.data.due : ''}
+                            </small>
+                          </b>
+                          <span>
+                            {r.kind === 'document'
+                              ? money(outstanding(r), r.data.currency)
+                              : r.data.stage || r.data.status}
+                          </span>
+                          <ArrowUpLeft size={16} />
+                        </button>
+                      ))
+                  ) : (
+                    <EmptyState title="لا توجد سجلات" text="ستظهر التفاصيل هنا عند إضافة بيانات." />
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
+          )}
+          {edit && me && (
+            <Editor
+              key={edit.kind + (edit.row?.id || edit.row?.email || 'new')}
+              edit={edit}
+              rows={rows}
+              members={members}
+              me={me}
+              onClose={() => setEdit(null)}
+              onSave={save}
+            />
+          )}
+          {preview && rows.some((r) => r.id === preview.id) && (
+            <DocumentPreview
+              allowInvoice={me.role !== 'sales'}
+              demo={tour}
+              row={preview}
+              client={clients.find((r) => r.id === preview.clientId)}
+              studio={studio}
+              payments={rows.filter((r) => r.kind === 'payment' && r.data.documentId === preview.id)}
+              onClose={() => setPreview(null)}
+              onEdit={
+                canEdit(preview)
+                  ? () => {
+                      setEdit({ kind: 'document', row: preview });
+                      setPreview(null);
+                    }
+                  : undefined
+              }
+              onCopy={
+                allowed('document')
+                  ? (kind) => {
+                      add('document', preview.clientId, {
+                        ...preview.data,
+                        docKind: kind,
+                        title: docKinds[kind],
+                        number: '',
+                        status: 'مسودة',
+                        date: day(),
+                        due: '',
+                        clientSnapshot: undefined,
+                        studioSnapshot: undefined,
+                        sourceId: preview.id,
+                      });
+                      setPreview(null);
+                    }
+                  : undefined
+              }
+              onPay={
+                outstanding(preview) > 0 &&
+                allowed('payment') &&
+                preview.data.docKind === 'invoice' &&
+                preview.data.status === 'صادر'
+                  ? () => {
+                      add('payment', preview.clientId, {
+                        documentId: preview.id,
+                        amount: outstanding(preview),
+                      });
+                      setPreview(null);
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}

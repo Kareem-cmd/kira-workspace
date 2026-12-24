@@ -1,71 +1,280 @@
-import {PGlite} from '@electric-sql/pglite';
+import { PGlite } from '@electric-sql/pglite';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-const db=new PGlite();
-await db.exec(`create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz); create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;`);
-const sql=(await fs.readFile(new URL('../supabase/migrations/202610080001_kira_workspace.sql',import.meta.url),'utf8')).replace('create extension if not exists pgcrypto;','');
+const db = new PGlite();
+await db.exec(
+  `create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz); create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;`,
+);
+const sql = (
+  await fs.readFile(
+    new URL('../supabase/migrations/202610080001_kira_workspace.sql', import.meta.url),
+    'utf8',
+  )
+).replace('create extension if not exists pgcrypto;', '');
 await db.exec(sql);
-const ids={admin:'00000000-0000-4000-8000-000000000001',sales:'00000000-0000-4000-8000-000000000002',delivery:'00000000-0000-4000-8000-000000000003',outsider:'00000000-0000-4000-8000-000000000004'};
-for(const [role,id] of Object.entries(ids)){await db.query('insert into auth.users values($1,$2,now())',[id,role+'@example.test']);if(role!=='outsider')await db.query('insert into public.kira_members(email,name,role) values($1,$2,$3)',[role+'@example.test',role,role]);}
-async function as(role){await db.exec('set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[ids[role]||'']);}
-async function call(payload){return (await db.query('select public.kira_save($1::jsonb) result',[JSON.stringify(payload)])).rows[0].result;}
-async function state(){return (await db.query('select public.kira_workspace() result')).rows[0].result;}
-const owner='admin@example.test';const save=(kind,data,clientId='',extra={})=>call({kind,data,clientId,owner,...extra});
-let count=0;async function rejects(fn,pattern){await assert.rejects(fn,pattern);count++;}
-await as('outsider');await rejects(state,/غير مضاف/);
-await as('admin');assert.equal((await state()).me.role,'admin');count++;
-await rejects(()=>db.query('select * from public.kira_records'),/permission denied/);
-await rejects(()=>db.query("select public.kira_total('{}'::jsonb)"),/permission denied/);
-const c=await save('client',{name:'شركة اختبار',status:'محتمل'});count++;
-await save('settings',{name:'Kira Studio'});
-const draft={title:'فاتورة',docKind:'invoice',currency:'EGP',items:[{name:'خدمة',qty:2,price:1000.25,details:'تجربة'}],discount:100,taxRate:14,status:'صادر',date:'2026-10-08'};
-const doc=await save('document',draft,c.id);
-let snapshot=await state(),d=snapshot.rows.find(r=>r.id===doc.id);assert.equal(d.data.clientSnapshot.name,'شركة اختبار');assert.ok(d.data.number.startsWith('KR-INV-'));count++;
-await rejects(()=>save('document',d.data,c.id,{id:d.id,version:d.version}),/ثابت/);
-await save('payment',{documentId:d.id,amount:1000,date:'2026-10-08',method:'تحويل بنكي'},c.id);
-await rejects(()=>save('payment',{documentId:d.id,amount:1200,date:'2026-10-08',method:'تحويل بنكي'},c.id),/أكبر من المتبقي/);
-await rejects(()=>save('document',{...draft,items:[{name:'سيئ',qty:-1,price:100}]},c.id),/خارج الحدود/);
-await rejects(()=>save('document',{...draft,discount:5000},c.id),/الخصم أكبر/);
-await rejects(()=>save('deal',{title:'سيئ',value:-1,currency:'EGP',stage:'جديد'},c.id),/خارج الحدود/);
-const task=await save('task',{title:'متابعة',status:'مفتوحة',priority:'عادية'},c.id);
-let t=(await state()).rows.find(r=>r.id===task.id);await save('task',{...t.data,status:'مكتملة'},c.id,{id:t.id,version:t.version});await rejects(()=>save('task',t.data,c.id,{id:t.id,version:t.version}),/عدّل شخص آخر/);
-const historical=await save('deal',{title:'مستورد',value:100,currency:'EGP',stage:'مكتسبة',imported:true},c.id);assert.equal((await state()).rows.find(r=>r.id===historical.id).data.closedAt,'');count++;
-const salesClient=await save('client',{name:'عميل المبيعات',status:'نشط'},'',{owner:'sales@example.test'});
-await as('sales');snapshot=await state();assert.equal(snapshot.rows.some(r=>r.id===c.id),false);assert.equal(snapshot.rows.some(r=>r.id===salesClient.id),true);count++;
-await rejects(()=>save('document',draft,salesClient.id),/الفواتير للحسابات/);
-await rejects(()=>call({action:'member',member:{email:'hack@example.test',name:'اختبار',role:'admin',active:1}}),/للمدير فقط/);
-await rejects(()=>save('note',{title:'غير مصرح',channel:'ملاحظة'},c.id),/اختر عميلًا/);
-await as('admin');await save('task',{title:'تسليم',status:'مفتوحة',priority:'عادية'},c.id,{owner:'delivery@example.test'});
-await as('delivery');snapshot=await state();assert.ok(snapshot.rows.some(r=>r.id===c.id));assert.ok(!snapshot.rows.some(r=>['document','payment','deal'].includes(r.kind)));count++;
-await rejects(()=>save('client',{name:'غير مسموح',status:'نشط'}),/غير مسموح/);
-await as('admin');await rejects(()=>call({action:'member',member:{email:owner,name:'admin',role:'sales',active:1}}),/لا يمكنك/);
-assert.ok((await state()).activities.length>0);count++;
-console.log(`PASS: ${count} database checks — permissions, outsider denial, direct-access denial, document snapshots, immutable documents, payment limits, validation, concurrency versions and historical imports.`);
+const ids = {
+  admin: '00000000-0000-4000-8000-000000000001',
+  sales: '00000000-0000-4000-8000-000000000002',
+  delivery: '00000000-0000-4000-8000-000000000003',
+  outsider: '00000000-0000-4000-8000-000000000004',
+};
+for (const [role, id] of Object.entries(ids)) {
+  await db.query('insert into auth.users values($1,$2,now())', [id, role + '@example.test']);
+  if (role !== 'outsider')
+    await db.query('insert into public.kira_members(email,name,role) values($1,$2,$3)', [
+      role + '@example.test',
+      role,
+      role,
+    ]);
+}
+async function as(role) {
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [ids[role] || '']);
+}
+async function call(payload) {
+  return (await db.query('select public.kira_save($1::jsonb) result', [JSON.stringify(payload)])).rows[0]
+    .result;
+}
+async function state() {
+  return (await db.query('select public.kira_workspace() result')).rows[0].result;
+}
+const owner = 'admin@example.test';
+const save = (kind, data, clientId = '', extra = {}) => call({ kind, data, clientId, owner, ...extra });
+let count = 0;
+async function rejects(fn, pattern) {
+  await assert.rejects(fn, pattern);
+  count++;
+}
+await as('outsider');
+await rejects(state, /غير مضاف/);
+await as('admin');
+assert.equal((await state()).me.role, 'admin');
+count++;
+await rejects(() => db.query('select * from public.kira_records'), /permission denied/);
+await rejects(() => db.query("select public.kira_total('{}'::jsonb)"), /permission denied/);
+const c = await save('client', { name: 'شركة اختبار', status: 'محتمل' });
+count++;
+await save('settings', { name: 'Kira Studio' });
+const draft = {
+  title: 'فاتورة',
+  docKind: 'invoice',
+  currency: 'EGP',
+  items: [{ name: 'خدمة', qty: 2, price: 1000.25, details: 'تجربة' }],
+  discount: 100,
+  taxRate: 14,
+  status: 'صادر',
+  date: '2026-10-08',
+};
+const doc = await save('document', draft, c.id);
+let snapshot = await state(),
+  d = snapshot.rows.find((r) => r.id === doc.id);
+assert.equal(d.data.clientSnapshot.name, 'شركة اختبار');
+assert.ok(d.data.number.startsWith('KR-INV-'));
+count++;
+await rejects(() => save('document', d.data, c.id, { id: d.id, version: d.version }), /ثابت/);
+await save(
+  'payment',
+  { documentId: d.id, amount: 1000, date: '2026-10-08', method: 'تحويل بنكي' },
+  c.id,
+);
+await rejects(
+  () =>
+    save('payment', { documentId: d.id, amount: 1200, date: '2026-10-08', method: 'تحويل بنكي' }, c.id),
+  /أكبر من المتبقي/,
+);
+await rejects(
+  () => save('document', { ...draft, items: [{ name: 'سيئ', qty: -1, price: 100 }] }, c.id),
+  /خارج الحدود/,
+);
+await rejects(() => save('document', { ...draft, discount: 5000 }, c.id), /الخصم أكبر/);
+await rejects(
+  () => save('deal', { title: 'سيئ', value: -1, currency: 'EGP', stage: 'جديد' }, c.id),
+  /خارج الحدود/,
+);
+const task = await save('task', { title: 'متابعة', status: 'مفتوحة', priority: 'عادية' }, c.id);
+let t = (await state()).rows.find((r) => r.id === task.id);
+await save('task', { ...t.data, status: 'مكتملة' }, c.id, { id: t.id, version: t.version });
+await rejects(() => save('task', t.data, c.id, { id: t.id, version: t.version }), /عدّل شخص آخر/);
+const historical = await save(
+  'deal',
+  { title: 'مستورد', value: 100, currency: 'EGP', stage: 'مكتسبة', imported: true },
+  c.id,
+);
+assert.equal((await state()).rows.find((r) => r.id === historical.id).data.closedAt, '');
+count++;
+const salesClient = await save('client', { name: 'عميل المبيعات', status: 'نشط' }, '', {
+  owner: 'sales@example.test',
+});
+await as('sales');
+snapshot = await state();
+assert.equal(
+  snapshot.rows.some((r) => r.id === c.id),
+  false,
+);
+assert.equal(
+  snapshot.rows.some((r) => r.id === salesClient.id),
+  true,
+);
+count++;
+await rejects(() => save('document', draft, salesClient.id), /الفواتير للحسابات/);
+await rejects(
+  () =>
+    call({
+      action: 'member',
+      member: { email: 'hack@example.test', name: 'اختبار', role: 'admin', active: 1 },
+    }),
+  /للمدير فقط/,
+);
+await rejects(() => save('note', { title: 'غير مصرح', channel: 'ملاحظة' }, c.id), /اختر عميلًا/);
+await as('admin');
+await save('task', { title: 'تسليم', status: 'مفتوحة', priority: 'عادية' }, c.id, {
+  owner: 'delivery@example.test',
+});
+await as('delivery');
+snapshot = await state();
+assert.ok(snapshot.rows.some((r) => r.id === c.id));
+assert.ok(!snapshot.rows.some((r) => ['document', 'payment', 'deal'].includes(r.kind)));
+count++;
+await rejects(() => save('client', { name: 'غير مسموح', status: 'نشط' }), /غير مسموح/);
+await as('admin');
+await rejects(
+  () => call({ action: 'member', member: { email: owner, name: 'admin', role: 'sales', active: 1 } }),
+  /لا يمكنك/,
+);
+assert.ok((await state()).activities.length > 0);
+count++;
+console.log(
+  `PASS: ${count} database checks — permissions, outsider denial, direct-access denial, document snapshots, immutable documents, payment limits, validation, concurrency versions and historical imports.`,
+);
 await db.exec('reset role');
-await db.exec(await fs.readFile(new URL('../supabase/company-finance.sql',import.meta.url),'utf8'));
-const financeSave=async(data,extra={})=>(await db.query('select public.kira_finance_save($1::jsonb) id',[JSON.stringify({data,...extra})])).rows[0].id;
-const financeList=async()=>(await db.query('select public.kira_finance_list() result')).rows[0].result;
-for(const role of ['outsider','sales','delivery']){await as(role);await rejects(financeList,/غير مضاف|للمدير/);await rejects(()=>financeSave({}),/غير مضاف|للمدير/)}
-await as('admin');await rejects(()=>db.query('select * from public.kira_finance'),/permission denied/);
-const expense={kind:'expense',title:'إيجار',amount:500,currency:'EGP',date:'2026-10-01',status:'pending',employee:'',notes:''};
-const fid=await financeSave(expense);assert.equal((await financeList()).length,1);
-await rejects(()=>financeSave({...expense,amount:-1}),/موجب/);
-await rejects(()=>financeSave({...expense,amount:1.111}),/منزلتين/);
-await rejects(()=>financeSave({...expense,date:'2026-02-30'}),/date|range/);
-await rejects(()=>financeSave({...expense,status:'paid'}),/مطلوبان/);
-await rejects(()=>financeSave({...expense,kind:'salary'}),/الموظف/);
-await financeSave({...expense,status:'paid',paidDate:'2026-10-08'},{id:fid,version:1});
-await rejects(()=>financeSave(expense,{id:fid,version:1}),/تغير/);
-assert.equal((await financeList())[0].version,2);
-await db.exec('reset role');await db.exec('set role anon');await rejects(financeList,/permission denied/);
-console.log('PASS: finance access controls, required payroll fields, dates, amounts, and concurrent edit protection.');
+await db.exec(await fs.readFile(new URL('../supabase/company-finance.sql', import.meta.url), 'utf8'));
+const financeSave = async (data, extra = {}) =>
+  (await db.query('select public.kira_finance_save($1::jsonb) id', [JSON.stringify({ data, ...extra })]))
+    .rows[0].id;
+const financeList = async () =>
+  (await db.query('select public.kira_finance_list() result')).rows[0].result;
+for (const role of ['outsider', 'sales', 'delivery']) {
+  await as(role);
+  await rejects(financeList, /غير مضاف|للمدير/);
+  await rejects(() => financeSave({}), /غير مضاف|للمدير/);
+}
+await as('admin');
+await rejects(() => db.query('select * from public.kira_finance'), /permission denied/);
+const expense = {
+  kind: 'expense',
+  title: 'إيجار',
+  amount: 500,
+  currency: 'EGP',
+  date: '2026-10-01',
+  status: 'pending',
+  employee: '',
+  notes: '',
+};
+const fid = await financeSave(expense);
+assert.equal((await financeList()).length, 1);
+await rejects(() => financeSave({ ...expense, amount: -1 }), /موجب/);
+await rejects(() => financeSave({ ...expense, amount: 1.111 }), /منزلتين/);
+await rejects(() => financeSave({ ...expense, date: '2026-02-30' }), /date|range/);
+await rejects(() => financeSave({ ...expense, status: 'paid' }), /مطلوبان/);
+await rejects(() => financeSave({ ...expense, kind: 'salary' }), /الموظف/);
+await financeSave({ ...expense, status: 'paid', paidDate: '2026-10-08' }, { id: fid, version: 1 });
+await rejects(() => financeSave(expense, { id: fid, version: 1 }), /تغير/);
+assert.equal((await financeList())[0].version, 2);
+await db.exec('reset role');
+await db.exec('set role anon');
+await rejects(financeList, /permission denied/);
+console.log(
+  'PASS: finance access controls, required payroll fields, dates, amounts, and concurrent edit protection.',
+);
+await db.exec('reset role');
+await db.exec(
+  await fs.readFile(
+    new URL('../supabase/migrations/20261224102110_team_presence.sql', import.meta.url),
+    'utf8',
+  ),
+);
+const beat = async () => (await db.query('select public.kira_heartbeat() as result')).rows[0].result;
+await db.exec('set role anon');
+await rejects(beat, /permission denied/);
+await as('outsider');
+await rejects(beat, /غير مضاف/);
+await as('admin');
+await rejects(() => db.query('select * from public.kira_presence'), /permission denied/);
+await rejects(() => db.query('delete from public.kira_presence'), /permission denied/);
+assert.deepEqual(await beat(), [owner]);
+assert.deepEqual(await beat(), [owner]);
+await as('sales');
+assert.deepEqual(await beat(), [owner, 'sales@example.test']);
+await db.exec("reset role; update public.kira_presence set seen_at = now() - interval '46 seconds'");
+assert.deepEqual(await beat(), ['sales@example.test']);
+await db.exec("update public.kira_members set active=false where role='sales'");
+await as('sales');
+await rejects(beat, /غير مضاف/);
+await as('admin');
+assert.deepEqual(await beat(), [owner]);
+console.log(
+  'PASS: verified presence, duplicate tabs, expiry, disabled accounts and denied direct access.',
+);
 await db.close();
-const {financeSummary}=await import('../lib/finance.ts');
-const fr=(kind,amount,status='pending',currency='EGP',date='2026-10-01',paidDate='')=>({id:kind,data:{kind,amount,status,currency,date,paidDate}});
-const inv={id:'invoice',kind:'document',data:{docKind:'invoice',status:'صادر',currency:'EGP',date:'2026-10-01',items:[{qty:1,price:1000}],discount:100,taxRate:10}};
-const payment={id:'payment',kind:'payment',data:{documentId:'invoice',amount:400,date:'2026-11-01'}};
-const entries=[fr('expense',100,'paid','EGP','2026-10-01','2026-10-02'),fr('salary',200),fr('asset',500,'paid','EGP','2026-10-01','2026-10-02'),fr('income',50),fr('income',999,'paid','USD'),fr('expense',888,'void')];
-const summary=financeSummary(entries,[inv,payment],'2026-10','EGP');
-assert.equal(summary.revenue,950);assert.equal(summary.profit,650);assert.equal(summary.cash,-600);assert.equal(summary.receivables,640);assert.equal(summary.payables,200);assert.equal(summary.assets,500);
-assert.equal(financeSummary(entries,[inv,payment],'2026-11','EGP').cash,400);
-console.log('PASS: invoice tax excluded from operating revenue, partial payments, payment dates, assets separated from expenses, payroll accrual, currency isolation and void entries.');
+const { financeSummary } = await import('../lib/finance.ts');
+const fr = (kind, amount, status = 'pending', currency = 'EGP', date = '2026-10-01', paidDate = '') => ({
+  id: kind,
+  data: { kind, amount, status, currency, date, paidDate },
+});
+const inv = {
+  id: 'invoice',
+  kind: 'document',
+  data: {
+    docKind: 'invoice',
+    status: 'صادر',
+    currency: 'EGP',
+    date: '2026-10-01',
+    items: [{ qty: 1, price: 1000 }],
+    discount: 100,
+    taxRate: 10,
+  },
+};
+const payment = {
+  id: 'payment',
+  kind: 'payment',
+  data: { documentId: 'invoice', amount: 400, date: '2026-11-01' },
+};
+const entries = [
+  fr('expense', 100, 'paid', 'EGP', '2026-10-01', '2026-10-02'),
+  fr('salary', 200),
+  fr('asset', 500, 'paid', 'EGP', '2026-10-01', '2026-10-02'),
+  fr('income', 50),
+  fr('income', 999, 'paid', 'USD'),
+  fr('expense', 888, 'void'),
+];
+const summary = financeSummary(entries, [inv, payment], '2026-10', 'EGP');
+assert.equal(summary.revenue, 950);
+assert.equal(summary.profit, 650);
+assert.equal(summary.cash, -600);
+assert.equal(summary.receivables, 640);
+assert.equal(summary.payables, 200);
+assert.equal(summary.assets, 500);
+assert.equal(financeSummary(entries, [inv, payment], '2026-11', 'EGP').cash, 400);
+console.log(
+  'PASS: invoice tax excluded from operating revenue, partial payments, payment dates, assets separated from expenses, payroll accrual, currency isolation and void entries.',
+);
+
+{
+  const { createTour } = await import('../lib/tour.ts');
+  const first = createTour();
+  const copy = await first.readWorkspace();
+  const task = copy.rows.find((r) => r.kind === 'task');
+  await first.saveRecord({ ...task, data: { ...task.data, status: 'مكتملة' } });
+  assert.equal((await first.readWorkspace()).rows.find((r) => r.id === task.id).data.status, 'مكتملة');
+  assert.equal(
+    (await createTour().readWorkspace()).rows.find((r) => r.id === task.id).data.status,
+    'مفتوحة',
+  );
+  assert.ok(copy.activities.every((a) => Number.isFinite(Date.parse(a.createdAt))));
+  assert.ok(copy.members.every((m) => m.email.endsWith('@example.test')));
+  assert.ok((await first.heartbeat()).every((email) => copy.members.some((m) => m.email === email)));
+  await assert.rejects(() => first.saveRecord({ action: 'member' }), /الحساب الفعلي/);
+  console.log(
+    'PASS: interactive tour isolation, simulated roster, activity dates, reset and member controls.',
+  );
+}

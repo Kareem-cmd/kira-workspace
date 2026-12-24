@@ -1,11 +1,293 @@
-import {useEffect,useState} from 'react';
-import type {Session} from '@supabase/supabase-js';
-import {LockKeyhole,ArrowRight,Mail} from 'lucide-react';
-import {supabase,configured,asset} from '@/lib/supabase';
-import Workspace from './workspace';
-export default function App(){const [session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(true),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[mode,setMode]=useState<'login'|'signup'|'reset'|'update'>('login'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-useEffect(()=>{if(!supabase){setLoading(false);return}supabase.auth.getSession().then(({data,error})=>{if(error)setError(error.message);setSession(data.session);setLoading(false)});const {data}=supabase.auth.onAuthStateChange((event,s)=>{setSession(s);if(event==='PASSWORD_RECOVERY')setMode('update')});return()=>data.subscription.unsubscribe()},[]);
-async function submit(e:React.FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setError('');setNotice('');try{const redirect=location.origin+import.meta.env.BASE_URL;let result;if(mode==='signup')result=await supabase.auth.signUp({email,password,options:{emailRedirectTo:redirect}});else if(mode==='reset')result=await supabase.auth.resetPasswordForEmail(email,{redirectTo:redirect});else if(mode==='update')result=await supabase.auth.updateUser({password});else result=await supabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(mode==='signup')setNotice('راجع بريدك لتأكيد الحساب. الوصول لمساحة كيرا متاح للأعضاء المضافين فقط.');if(mode==='reset')setNotice('لو الحساب متاح، هيوصلك رابط استعادة كلمة المرور.');if(mode==='update'){setNotice('تم تحديث كلمة المرور.');setMode('login')}}catch(e:any){setError(e.message==='Invalid login credentials'?'البريد أو كلمة المرور غير صحيحة.':e.message)}finally{setBusy(false)}}
-if(loading)return <div className="auth-page"><p>جارٍ فتح مساحة كيرا…</p></div>;
-if(session&&mode!=='update')return <Workspace/>;
-return <main className="auth-page"><section className="auth-card"><img src={asset('kira-logo.webp')} alt="Kira"/><span className="eyebrow">YOUR STUDIO. ONE WORKSPACE.</span><h1>{mode==='signup'?'حساب جديد':mode==='reset'?'استعادة الدخول':mode==='update'?'كلمة مرور جديدة':'أهلًا بيك في كيرا'}<span className="red">.</span></h1><p>العملاء والفريق والمستندات، في مساحة واحدة.</p>{!configured?<div className="error-banner">تجهيز قاعدة البيانات لم يكتمل بعد. يلزم ربط مشروع Supabase قبل استخدام مساحة العمل.</div>:<form onSubmit={submit}>{mode!=='update'&&<label className="field"><span>البريد الإلكتروني</span><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} dir="ltr"/></label>}{mode!=='reset'&&<label className="field"><span>كلمة المرور</span><input type="password" required minLength={8} autoComplete={mode==='login'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)} dir="ltr"/></label>}{error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}<button className="primary" disabled={busy}><LockKeyhole size={17}/>{busy?'جارٍ المتابعة…':mode==='signup'?'إنشاء الحساب':mode==='reset'?'إرسال رابط الاستعادة':mode==='update'?'حفظ كلمة المرور':'تسجيل الدخول'}</button><div className="auth-links">{mode==='login'?<><button type="button" onClick={()=>{setMode('signup');setError('')}}>أول مرة؟ أنشئ حسابك</button><button type="button" onClick={()=>{setMode('reset');setError('')}}>نسيت كلمة المرور؟</button></>:<button type="button" onClick={()=>{setMode('login');setError('')}}>العودة لتسجيل الدخول</button>}</div></form>}<small>حسابات الفريق فقط · البيانات محفوظة بصلاحيات مستقلة</small></section><span className="auth-footer">KIRA STUDIO / WORKSPACE</span></main>}
+import { lazy, Suspense, useState, useEffect } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { ArrowLeft, Mail, Eye, EyeOff, KeyRound, RefreshCw, Play, ShieldCheck } from 'lucide-react';
+import { problem, supabase, configured, asset, checkConnection } from '@/lib/supabase';
+import Sculpture from './sculpture';
+import { createTour } from '@/lib/tour';
+const Workspace = lazy(() => import('./workspace'));
+const titles = {
+  login: 'أهلًا بعودتك',
+  signup: 'حساب جديد',
+  reset: 'استعادة الدخول',
+  update: 'كلمة مرور جديدة',
+};
+const descriptions = {
+  login: 'سجّل دخولك لمساحة عمل كيرا.',
+  signup: 'استخدم البريد اللي أضافه مدير الفريق.',
+  reset: 'هنبعت لك رابط الاستعادة على بريدك.',
+  update: 'اختار كلمة مرور جديدة من ٨ حروف على الأقل.',
+};
+function Tour({ exit }: { exit: () => void }) {
+  const [store] = useState(createTour);
+  return <Workspace store={store} exitTour={exit} />;
+}
+const wait = (
+  <div className="boot">
+    <img src={asset('kira-logo.webp')} alt="كيرا" />
+    جارٍ فتح مساحة العمل…
+  </div>
+);
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null),
+    [loading, setLoading] = useState(true),
+    [email, setEmail] = useState(''),
+    [password, setPassword] = useState(''),
+    [mode, setMode] = useState<'login' | 'signup' | 'reset' | 'update'>('login'),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState('');
+
+  const [show, setShow] = useState(false),
+    [tour, setTour] = useState(false),
+    [status, setStatus] = useState<'checking' | 'ok' | 'down'>('checking'),
+    [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (session || tour || !configured) return;
+    const abort = new AbortController();
+    setStatus('checking');
+    const timer = setTimeout(() => abort.abort(), 7500);
+    let active = true;
+    checkConnection(abort.signal).then((ok) => {
+      if (active) setStatus(ok ? 'ok' : 'down');
+      clearTimeout(timer);
+    });
+    const again = () => retry((x) => x + 1);
+    window.addEventListener('online', again);
+    return () => {
+      active = false;
+      abort.abort();
+      clearTimeout(timer);
+      window.removeEventListener('online', again);
+    };
+  }, [!!session, attempt, tour]);
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      setLoading(false);
+      if (event === 'PASSWORD_RECOVERY') setMode('update');
+      if (s) {
+        setPassword('');
+        setTour(false);
+        setNotice('');
+        setError('');
+      }
+      if (event === 'SIGNED_OUT') {
+        setMode('login');
+        setPassword('');
+        setShow(false);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const redirect = location.origin + import.meta.env.BASE_URL;
+      let result;
+      if (mode === 'signup')
+        result = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
+      else if (mode === 'reset')
+        result = await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirect });
+      else if (mode === 'update') result = await supabase.auth.updateUser({ password });
+      else result = await supabase.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      setPassword('');
+      setShow(false);
+      if (mode === 'signup')
+        setNotice('راجع بريدك لتأكيد الحساب. الوصول لمساحة كيرا متاح للأعضاء المضافين فقط.');
+      if (mode === 'reset') setNotice('لو الحساب متاح، هيوصلك رابط استعادة كلمة المرور.');
+      if (mode === 'update') {
+        setNotice('تم تحديث كلمة المرور.');
+        setMode('login');
+      }
+    } catch (e: any) {
+      setError(problem(e.message));
+      if (/fetch|network/i.test(e.message)) setStatus('down');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) return wait;
+  if (session && mode !== 'update')
+    return (
+      <Suspense fallback={wait}>
+        <Workspace key={session.user.id} />
+      </Suspense>
+    );
+  if (tour && !session)
+    return (
+      <Suspense fallback={wait}>
+        <Tour exit={() => setTour(false)} />
+      </Suspense>
+    );
+  function switchTo(next: typeof mode) {
+    setMode(next);
+    setError('');
+    setNotice('');
+    setShow(false);
+    setPassword('');
+  }
+  return (
+    <main className="gateway">
+      <div className="gate-bar" dir="ltr">
+        <div className="wordmark">
+          <img src={asset('kira-logo.webp')} alt="Kira" />
+          <span>WORKSPACE</span>
+        </div>
+        <div dir="rtl" className={'health ' + status} aria-live="polite">
+          <i />
+          {!configured
+            ? 'لم يتم الربط'
+            : status === 'ok'
+              ? 'الخادم متصل'
+              : status === 'checking'
+                ? 'جارٍ فحص الاتصال'
+                : 'تعذّر الاتصال بالخادم'}
+          {status === 'down' && (
+            <button type="button" onClick={() => retry((n) => n + 1)} aria-label="إعادة فحص الاتصال">
+              <RefreshCw size={15} />
+            </button>
+          )}
+        </div>
+      </div>
+      <section className="gate-body">
+        <div className="gate-form">
+          <span className="folio">
+            <b /> KIRA STUDIO
+          </span>
+          <h1>
+            {titles[mode]}
+            <em>.</em>
+          </h1>
+          <p>{descriptions[mode]}</p>
+          <form onSubmit={submit}>
+            {mode !== 'update' && (
+              <label>
+                البريد الإلكتروني
+                <span className="entry">
+                  <Mail size={18} />
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    dir="ltr"
+                    placeholder="name@studio.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </span>
+              </label>
+            )}
+            {mode !== 'reset' && (
+              <div>
+                <div className="gate-between">
+                  <label htmlFor="kira-pass">كلمة المرور</label>
+                  {mode === 'login' && (
+                    <button type="button" onClick={() => switchTo('reset')}>
+                      نسيت كلمة المرور؟
+                    </button>
+                  )}
+                </div>
+                <span className="entry">
+                  <KeyRound size={18} />
+                  <input
+                    id="kira-pass"
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    type={show ? 'text' : 'password'}
+                    placeholder="••••••••"
+                    required
+                    minLength={mode === 'login' ? 1 : 8}
+                    dir="ltr"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={show ? 'إخفاء كلمة المرور' : 'عرض كلمة المرور'}
+                    onClick={() => setShow((s) => !s)}
+                  >
+                    {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </span>
+              </div>
+            )}
+            {error && (
+              <div className="gate-error" role="alert">
+                {error}
+              </div>
+            )}
+            {notice && <p role="status">{notice}</p>}
+            <button disabled={busy || !configured} className="gate-submit">
+              {busy
+                ? 'جارٍ المتابعة…'
+                : mode === 'signup'
+                  ? 'إنشاء الحساب'
+                  : mode === 'reset'
+                    ? 'إرسال رابط الاستعادة'
+                    : mode === 'update'
+                      ? 'حفظ كلمة المرور'
+                      : 'تسجيل الدخول'}
+              <ArrowLeft size={19} />
+            </button>
+            {mode === 'login' ? (
+              <div className="gate-alt">
+                أول مرة هنا؟{' '}
+                <button type="button" onClick={() => switchTo('signup')}>
+                  إنشاء حساب للفريق
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => switchTo('login')}>
+                العودة لتسجيل الدخول
+              </button>
+            )}
+          </form>
+          {mode === 'login' && (
+            <button
+              className="try"
+              disabled={busy}
+              onClick={() => {
+                setPassword('');
+                setError('');
+                setTour(true);
+              }}
+            >
+              <Play size={15} />
+              جولة تفاعلية <span>بيانات تجريبية فقط</span>
+              <ArrowLeft size={16} />
+            </button>
+          )}
+        </div>
+        <div className="poster">
+          <div className="orbit" />
+          <Sculpture />
+          <div className="poster-info">
+            <span className="folio" dir="ltr">
+              KIRA / CRM
+            </span>
+            <div>
+              <h2>من أول فكرة لحد التسليم.</h2>
+              <p>عملاء كيرا، مبيعاتك، وشغل الفريق في مكان واحد.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div className="gate-foot">
+        <span>
+          <ShieldCheck size={15} />
+          بيانات الشركة متاحة للأعضاء المصرّح لهم فقط
+        </span>
+        <span dir="ltr">KIRA STUDIO © {new Date().getFullYear()}</span>
+      </div>
+    </main>
+  );
+}

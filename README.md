@@ -2,9 +2,17 @@
 
 Arabic, RTL studio CRM with a React frontend for GitHub Pages and shared PostgreSQL storage and authentication through Supabase.
 
-## Deployment
+## Upgrade an existing Kira workspace
 
-1. Create a Supabase project. Run `supabase/migrations/202610080001_kira_workspace.sql`, then `supabase/company-finance.sql` in its SQL editor. These have already been applied to the linked Kira project; do not rerun them there.
+The front end can deploy independently. Before enabling team presence, verify that the connected Supabase project is the existing Kira database and that the workspace functions are installed. Apply only `supabase/migrations/20261224102110_team_presence.sql` to the existing database. It adds a separate timestamp table and an authenticated function. Do not repeat the original bootstrap or create another owner.
+
+While the tab is visible, verified members send a heartbeat every 15 seconds. A member counts once across tabs. Entries expire from the displayed roster after 45 seconds without a heartbeat, plus the next refresh. The server keeps the last timestamp per account and exposes only currently active member emails to verified members. Without that migration or when the connection fails, the UI indicates unavailable presence. The app refreshes workspace records every 30 seconds while visible and after saving or returning to the page.
+
+The interactive tour is isolated in memory with fictional data and simulated presence. Leaving the tour discards changes. Production authentication and database permissions still apply to every real record. The theme choice persists on this device. Search with Ctrl/Cmd + K. Calendar reminders use Cairo dates and cover unpaid issued invoices, open opportunities, unfinished projects and open tasks.
+
+## New deployment
+
+1. Create a Supabase project. Run `supabase/migrations/202610080001_kira_workspace.sql`, then `supabase/company-finance.sql` and the presence migration above in its SQL editor.
 2. Replace the placeholders in `supabase/bootstrap-owner.sql` with the administrator's email and name, then run it once. There is no automatic first-user administrator.
 3. Keep email confirmation enabled in Supabase Auth. Set the Site URL and allowed redirect URL to `https://Kareem-cmd.github.io/kira-workspace/`.
 4. `public-config.json` contains the linked project's public URL and publishable key. To target a different project, override them with GitHub Actions variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Never use a service-role or secret key.
@@ -39,7 +47,7 @@ Company finance is restricted to active administrators and finance members, enfo
 
 Operating result uses invoice totals before tax plus manual income less expenses and payroll by entry date. Cash movement uses actual payment dates and includes asset purchases. Receivables include outstanding invoices and pending manual income across all periods. Currencies are never combined. This is a management estimate, excluding depreciation and tax adjustments, not a complete accounting ledger or bank balance. Do not duplicate invoice payments as manual income.
 
-Sales cards support drag-and-drop, a touch drag handle, and an accessible stage selector. Lost opportunities request a reason before saving. Dashboard metrics open detail lists. Four local device themes and reduced-motion-aware animations are available.
+Sales cards support drag-and-drop, a touch drag handle, and an accessible stage selector. Lost opportunities request a reason before saving. Dashboard metrics open detail lists. Five local device themes and reduced-motion-aware animations are available.
 
 ## Font licensing
 
