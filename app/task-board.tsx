@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import {
   Check,
+  MessageSquareText,
+  Timer,
+  Send,
   CalendarClock,
   ListChecks,
   Paperclip,
@@ -15,10 +18,19 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { day, type Row } from '@/lib/model';
-import { taskStages, compareTasks, overdue, deadline } from '@/lib/tasks';
+import { TimeLabel } from './work-log';
+import {
+  needsApproval,
+  availableStates,
+  taskStages,
+  compareTasks,
+  overdue,
+  deadline,
+} from '@/lib/tasks';
 
 type Props = {
   list: Row[];
+  admin: boolean;
   canEdit: (r: Row) => boolean;
   open: (r: Row) => void;
   ownerName: (email: string) => string;
@@ -26,6 +38,7 @@ type Props = {
   change: (r: Row, status: string) => void;
   busy: boolean;
   board?: boolean;
+  stage?: string;
   compact?: boolean;
 };
 function MailStatus({ mail }: { mail: Row['mail'] }) {
@@ -47,6 +60,7 @@ function MailStatus({ mail }: { mail: Row['mail'] }) {
 }
 export function TaskRows({
   list,
+  admin,
   canEdit,
   open,
   ownerName,
@@ -54,6 +68,7 @@ export function TaskRows({
   change,
   busy,
   board = false,
+  stage,
   compact = false,
 }: Props) {
   const [drag, setDrag] = useState(''),
@@ -65,6 +80,7 @@ export function TaskRows({
       done = r.data.status === 'مكتملة',
       late = overdue(r, today),
       urgent = r.data.priority === 'عاجلة';
+    const moderated = needsApproval(r) && !admin;
     const steps = Array.isArray(r.data.steps) ? r.data.steps : [];
     const count = steps.filter((s: any) => s?.done === true).length;
     return (
@@ -72,7 +88,7 @@ export function TaskRows({
         key={r.id}
         className={'k-item' + (drag === r.id ? ' dragging' : '')}
         data-state={taskStages.indexOf(r.data.status)}
-        draggable={board && allowed}
+        draggable={board && allowed && !stage && !(moderated && done)}
         onDragStart={(e) => {
           if (!board || !allowed) {
             e.preventDefault();
@@ -92,11 +108,23 @@ export function TaskRows({
             className="k-tick"
             role="checkbox"
             aria-checked={done}
-            aria-label={(done ? 'إعادة فتح ' : 'إتمام ') + r.data.title}
-            disabled={!allowed}
-            onClick={() => change(r, done ? 'مفتوحة' : 'مكتملة')}
+            aria-label={
+              (moderated
+                ? 'تسليم للمراجعة '
+                : done
+                  ? 'إعادة فتح '
+                  : r.data.status === 'قيد المراجعة'
+                    ? 'اعتماد '
+                    : 'إتمام ') + r.data.title
+            }
+            disabled={!allowed || (moderated && (done || r.data.status === 'قيد المراجعة'))}
+            onClick={() => change(r, moderated ? 'قيد المراجعة' : done ? 'مفتوحة' : 'مكتملة')}
           >
-            <Check size={14} strokeWidth={3} />
+            {moderated && !done ? (
+              <Send size={13} className="op-send" />
+            ) : (
+              <Check size={14} strokeWidth={3} />
+            )}
           </button>
           <button className="k-open" onClick={() => open(r)}>
             <strong>{r.data.title}</strong>
@@ -126,10 +154,24 @@ export function TaskRows({
                   {r.fileCount}
                 </span>
               )}
+              {!!r.comments && (
+                <span>
+                  <MessageSquareText size={13} />
+                  {r.comments}
+                </span>
+              )}
+              {!!(r.started || r.seconds) && (
+                <span>
+                  <Timer size={14} />
+                  <TimeLabel row={r} />
+                </span>
+              )}
               <MailStatus mail={r.mail} />
             </span>
           </button>
-          {board && allowed && <GripVertical size={16} className="k-grip" />}
+          {board && allowed && !stage && !(moderated && done) && (
+            <GripVertical size={16} className="k-grip" />
+          )}
         </div>
         {!!steps.length && board && (
           <div className="k-track">
@@ -144,7 +186,7 @@ export function TaskRows({
           </span>
           <label className="k-state">
             <span>{r.data.status}</span>
-            {allowed && (
+            {allowed && !(moderated && done) && (
               <>
                 <ChevronDown size={13} />
                 <select
@@ -152,7 +194,7 @@ export function TaskRows({
                   value={r.data.status}
                   onChange={(e) => change(r, e.target.value)}
                 >
-                  {taskStages.map((s) => (
+                  {availableStates(admin, needsApproval(r), r.data.status).map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>
@@ -170,8 +212,9 @@ export function TaskRows({
       </div>
     );
   return (
-    <div className="k-board">
+    <div className={'k-board op-board' + (stage ? ' op-filtered' : '')}>
       {taskStages.map((s, i) => {
+        if (stage && stage !== s) return null;
         const group = sorted.filter((r) => r.data.status === s);
         return (
           <section

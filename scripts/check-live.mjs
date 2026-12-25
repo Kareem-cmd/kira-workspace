@@ -65,12 +65,24 @@ const checks = {
   async 'Finance refuses guest access'() {
     await deniedRead('kira_finance_list');
   },
+  async 'Task discussions and team operations refuse guest access'() {
+    await deniedRead('kira_ops', { p: { action: 'thread' } });
+  },
+  async 'Missing client portal link returns no data'() {
+    const r = await get(new URL('/rest/v1/rpc/kira_portal', db), {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ k: '0'.repeat(64) }),
+    });
+    const response = await r.text();
+    assert.ok(response.trim() === 'null' || !response.trim(), 'Unexpected portal response');
+  },
 };
-async function deniedRead(name) {
+async function deniedRead(name, params = {}) {
   const r = await probe(new URL('/rest/v1/rpc/' + name, db), {
     method: 'POST',
     headers: { apikey: key, 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify(params),
   });
   if (![401, 403].includes(r.status)) {
     await r.body?.cancel();

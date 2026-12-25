@@ -21,13 +21,16 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { day, type Row, type Member } from '@/lib/model';
-import { accepted, taskStages, validateAttachment } from '@/lib/tasks';
+import { WorkLog } from './work-log';
+import type { Act } from '@/lib/operations';
+import { accepted, availableStates, needsApproval, validateAttachment } from '@/lib/tasks';
 import { listFiles, fetchAttachment, type Attachment } from '@/lib/task-files';
 import { Field, Pick, type Edit } from './editor';
 import { toast } from 'sonner';
 
 type Props = {
   edit: Edit;
+  act: Act;
   me: Member;
   rows: Row[];
   members: Member[];
@@ -38,7 +41,7 @@ type Props = {
 function weight(n: number) {
   return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB';
 }
-export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props) {
+export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: Props) {
   const row = edit.row as Row | undefined;
   const [draft, change] = useState<any>(() => ({
     title: '',
@@ -52,6 +55,15 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
     ...row?.data,
     ...edit.data,
   }));
+  const [reviewNote, writeNote] = useState('');
+  const [discussion, discuss] = useState(false);
+  const [activityMounted, showActivity] = useState(false);
+  const [activityTab, pickActivity] = useState(0);
+  function activity(tab: number) {
+    pickActivity(tab);
+    showActivity(true);
+    discuss(true);
+  }
   const [manualLink, showLink] = useState('');
   const copyLink = async () => {
     if (!row || tour) return;
@@ -76,6 +88,11 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
   const [checking, check] = useState(!!row),
     [refresh, refetch] = useState(0),
     [step, writeStep] = useState('');
+  const admin = me.role === 'admin';
+  const restricted = !!cid || !!(row && needsApproval(row)) || owner !== me.email;
+  const locked = !admin && restricted && row?.data.status === 'مكتملة';
+  const review = draft.status === 'مطلوب تعديل' && row?.data.status !== draft.status;
+  const latest = rows.find((r) => r.id === row?.id);
   const picker = useRef<HTMLInputElement>(null);
   const set = (key: string, value: any) => change((d: any) => ({ ...d, [key]: value }));
   const steps: { text: string; done: boolean }[] = Array.isArray(draft.steps)
@@ -126,6 +143,8 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
   };
   const submit = async () => {
     if (busy) return;
+    if (discussion || locked) return;
+    if (review && !reviewNote.trim()) return setError('اكتب التعديلات المطلوبة قبل الحفظ.');
     if (!draft.title.trim()) return setError('اكتب عنوان المهمة.');
     if (draft.dueTime && !draft.due) return setError('اختار تاريخ التسليم مع الوقت.');
     const items =
@@ -139,6 +158,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
         version: row?.version,
         owner,
         assign: me.role === 'admin',
+        reviewNote: review ? reviewNote : '',
         clientId: cid,
         data: { ...draft, title: draft.title.trim(), steps: items },
         added,
@@ -180,6 +200,17 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
               نسخ رابط المهمة
             </button>
           )}
+          {row && (
+            <div className="op-nav op-detail-tabs">
+              <button type="button" aria-pressed={!discussion} onClick={() => discuss(false)}>
+                التفاصيل
+              </button>
+              <button type="button" aria-pressed={discussion} onClick={() => activity(activityTab)}>
+                النشاط والوقت {latest?.comments ? ' · ' + latest.comments : ''}
+                {latest?.started ? ' ●' : ''}
+              </button>
+            </div>
+          )}
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -187,7 +218,46 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
             void submit();
           }}
         >
-          <fieldset disabled={busy}>
+          {row && activityMounted && (
+            <div hidden={!discussion}>
+              <WorkLog
+                row={latest || row}
+                me={me}
+                members={members}
+                act={act}
+                tab={activityTab}
+                pick={pickActivity}
+                visible={discussion}
+              />
+            </div>
+          )}
+          <fieldset disabled={busy || locked} hidden={discussion}>
+            {locked && <p className="op-caption">اعتمد المدير المهمة. التعديل متاح بعد إعادة فتحها.</p>}
+            {row && row.data.status === 'قيد المراجعة' && admin && (
+              <div className="op-verdict">
+                <strong>بانتظار قرارك</strong>
+                <button
+                  type="button"
+                  aria-pressed={draft.status === 'مكتملة'}
+                  onClick={() => set('status', 'مكتملة')}
+                >
+                  اعتماد
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={draft.status === 'مطلوب تعديل'}
+                  onClick={() => set('status', 'مطلوب تعديل')}
+                >
+                  طلب تعديل
+                </button>
+              </div>
+            )}
+            {row && row.data.status === 'مطلوب تعديل' && (
+              <button type="button" className="op-verdict" onClick={() => activity(1)}>
+                راجع ملاحظات المدير في سجل الحالة ←
+              </button>
+            )}
+
             <div className="form-grid">
               {manualLink && (
                 <Field label="انسخ رابط المهمة" wide>
@@ -233,9 +303,20 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
                   label="الحالة"
                   value={draft.status}
                   onChange={(v) => set('status', v)}
-                  options={[...taskStages]}
+                  options={availableStates(admin, restricted, row?.data.status || '')}
                 />
               </Field>
+              {review && (
+                <Field label="التعديلات المطلوبة *" wide>
+                  <textarea
+                    aria-label="التعديلات المطلوبة"
+                    value={reviewNote}
+                    onChange={(e) => writeNote(e.target.value)}
+                    maxLength={1000}
+                    rows={2}
+                  />
+                </Field>
+              )}
               <Field label="تاريخ التسليم">
                 <input
                   aria-label="تاريخ التسليم"
@@ -374,71 +455,73 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
                   </div>
                 )}
               </div>
-              <div className="wide k-uploads">
-                <h3>
-                  <Paperclip size={15} /> المرفقات <small>للمسؤول والمدير فقط</small>
-                </h3>
-                {checking && <p>جارٍ تحميل الملفات…</p>}
-                {fileError && (
-                  <button type="button" className="late" onClick={() => refetch((n) => n + 1)}>
-                    {fileError}
-                  </button>
-                )}
-                {attached.map((f) => {
-                  const del = removed.includes(f);
-                  return (
-                    <div key={f.path} className="k-file">
-                      <button
-                        type="button"
-                        disabled={del}
-                        onClick={() =>
-                          void fetchAttachment(f, tour).catch((e) => toast.error(e.message))
-                        }
-                      >
-                        <FileDown size={16} />
-                        <bdi>{f.name}</bdi>
-                        <small>{weight(f.size)}</small>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={(del ? 'استعادة ' : 'إزالة ') + f.name}
-                        onClick={() =>
-                          removeFiles(del ? removed.filter((x) => x !== f) : [...removed, f])
-                        }
-                      >
-                        {del ? 'تراجع عن الإزالة' : <Trash2 size={15} />}
-                      </button>
-                    </div>
-                  );
-                })}
-                {added.map((f, i) => (
-                  <div key={i} className="k-file">
-                    <span>
-                      <Paperclip size={15} />
-                      <bdi>{f.name}</bdi>
-                      <small>{weight(f.size)}</small>
-                    </span>
+            </div>
+          </fieldset>
+          <fieldset disabled={busy} hidden={discussion}>
+            <div className="wide k-uploads">
+              <h3>
+                <Paperclip size={15} /> المرفقات <small>للمسؤول والمدير فقط</small>
+              </h3>
+              {checking && <p>جارٍ تحميل الملفات…</p>}
+              {fileError && (
+                <button type="button" className="late" onClick={() => refetch((n) => n + 1)}>
+                  {fileError}
+                </button>
+              )}
+              {attached.map((f) => {
+                const del = removed.includes(f);
+                return (
+                  <div key={f.path} className="k-file">
                     <button
                       type="button"
-                      aria-label={'إزالة ' + f.name}
-                      onClick={() => addFiles(added.filter((_, j) => j !== i))}
+                      disabled={del}
+                      onClick={() => void fetchAttachment(f, tour).catch((e) => toast.error(e.message))}
                     >
-                      <X size={16} />
+                      <FileDown size={16} />
+                      <bdi>{f.name}</bdi>
+                      <small>{weight(f.size)}</small>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      aria-label={(del ? 'استعادة ' : 'إزالة ') + f.name}
+                      onClick={() => removeFiles(del ? removed.filter((x) => x !== f) : [...removed, f])}
+                    >
+                      {del ? 'تراجع عن الإزالة' : <Trash2 size={15} />}
                     </button>
                   </div>
-                ))}
-                <input
-                  ref={picker}
-                  type="file"
-                  aria-label="اختيار المرفقات"
-                  hidden
-                  multiple
-                  accept={accepted}
-                  onChange={(e) => {
-                    onChoose(Array.from(e.target.files || []));
-                    e.target.value = '';
-                  }}
-                />
+                );
+              })}
+              {added.map((f, i) => (
+                <div key={i} className="k-file">
+                  <span>
+                    <Paperclip size={15} />
+                    <bdi>{f.name}</bdi>
+                    <small>{weight(f.size)}</small>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={'إزالة ' + f.name}
+                    onClick={() => addFiles(added.filter((_, j) => j !== i))}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ))}
+              <input
+                ref={picker}
+                disabled={locked}
+                type="file"
+                aria-label="اختيار المرفقات"
+                hidden
+                multiple
+                accept={accepted}
+                onChange={(e) => {
+                  onChoose(Array.from(e.target.files || []));
+                  e.target.value = '';
+                }}
+              />
+              {!locked && (
                 <button
                   className="k-drop"
                   type="button"
@@ -452,8 +535,8 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
                   <Upload size={17} /> أضف ملفات أو اسحبها هنا{' '}
                   <small>صور، PDF، Office، TXT أو ZIP · حتى ١٠ م.ب للملف</small>
                 </button>
-                {!!removed.length && <p className="late">هيتم حذف الملفات المحددة عند الحفظ.</p>}
-              </div>
+              )}
+              {!!removed.length && <p className="late">هيتم حذف الملفات المحددة عند الحفظ.</p>}
             </div>
             {error && (
               <p className="form-error" role="alert">
@@ -461,18 +544,35 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
               </p>
             )}
             <div className="form-actions">
-              <button type="submit" className="primary" disabled={busy}>
-                {assign ? <Send size={16} /> : <Check size={16} />}
-                {busy
-                  ? 'جارٍ الحفظ…'
-                  : assign
-                    ? 'حفظ وإسناد المهمة'
-                    : row
-                      ? 'حفظ التعديلات'
-                      : 'إضافة المهمة'}
-              </button>
+              {row && restricted && !admin && !locked && draft.status !== 'قيد المراجعة' && (
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => set('status', 'قيد المراجعة')}
+                >
+                  تسليم للمراجعة
+                </button>
+              )}
+              {!locked && (
+                <button type="submit" className="primary" disabled={busy}>
+                  {assign ? <Send size={16} /> : <Check size={16} />}
+                  {busy
+                    ? 'جارٍ الحفظ…'
+                    : draft.status === 'قيد المراجعة' && row?.data.status !== draft.status
+                      ? 'حفظ وإرسال للمراجعة'
+                      : review
+                        ? 'حفظ طلب التعديل'
+                        : draft.status === 'مكتملة' && restricted && admin
+                          ? 'حفظ واعتماد'
+                          : assign
+                            ? 'حفظ وإسناد المهمة'
+                            : row
+                              ? 'حفظ التعديلات'
+                              : 'إضافة المهمة'}
+                </button>
+              )}
               <button type="button" className="secondary" onClick={close}>
-                إلغاء
+                {locked ? 'إغلاق' : 'إلغاء'}
               </button>
             </div>
           </fieldset>

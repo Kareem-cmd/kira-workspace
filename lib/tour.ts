@@ -19,6 +19,10 @@ export function createTour() {
     rows: Row[] = [],
     activities: Activity[] = [],
     entries: FinanceRow[] = [];
+  const events: any[] = [];
+  const sessions: any[] = [];
+  const inbox: any[] = [];
+  let meetings: any[] = [];
   const stamp = () => new Date().toISOString();
   function insert(kind: Row['kind'], data: any, cid = '', i = 0) {
     const r = {
@@ -32,6 +36,14 @@ export function createTour() {
     };
     rows.push(r);
     return r.id;
+  }
+  function stop(item: Row) {
+    const s = sessions.find((e) => e.id === item.id && !e.stop);
+    if (s) {
+      s.stop = stamp();
+      item.seconds = (item.seconds || 0) + Math.floor((Date.parse(s.stop) - Date.parse(s.start)) / 1000);
+    }
+    item.started = null;
   }
   const names = [
     'مدار',
@@ -198,7 +210,49 @@ export function createTour() {
     }),
   );
   return {
-    readWorkspace: async () => structuredClone({ rows, members, me, activities }),
+    readWorkspace: async () => structuredClone({ rows, members, me, activities, inbox, meetings }),
+    async demoOp(action: string, p: any) {
+      const id = p.id;
+      const item = rows.find((x) => x.id === id);
+      if (action === 'read') {
+        inbox.filter((n) => !id || n.id === id).forEach((n) => (n.seen = true));
+        return {};
+      }
+      if (action === 'cancel') {
+        meetings = meetings.filter((x) => x.id !== id);
+        return {};
+      }
+      if (action === 'meeting') {
+        meetings = meetings.filter((x) => x.id !== id);
+        meetings.push({ ...p, title: p.text, id: id || crypto.randomUUID() });
+        return {};
+      }
+      if (!item) throw Error('المهمة غير متاحة');
+      if (action === 'start') {
+        if (rows.some((r) => r.started)) throw Error('أوقف المؤقت الحالي أولًا');
+        item.started = stamp();
+        sessions.unshift({ id, start: item.started, person: me.email });
+      }
+      if (action === 'stop' && item.started) {
+        stop(item);
+      }
+      if (action === 'comment') {
+        events.unshift({
+          id: crypto.randomUUID(),
+          task: id,
+          by: me.name,
+          kind: 'comment',
+          text: p.text,
+          at: stamp(),
+          mentions: p.mentions,
+        });
+        item.comments = (item.comments || 0) + 1;
+      }
+      return structuredClone({
+        events: events.filter((e) => e.task === id),
+        time: sessions.filter((e) => e.id === id),
+      });
+    },
     heartbeat: async () => [me.email, members[2].email, members[3].email],
     async saveRecord(p: any) {
       if (!p.kind || p.action) throw Error('إدارة الأعضاء متاحة في الحساب الفعلي فقط.');
@@ -212,6 +266,7 @@ export function createTour() {
         data.completedOn = p.data.completedOn || '';
         data.assignedBy = me.name;
         data.steps = p.data.steps || [];
+        data.requiresReview = !!p.clientId || p.owner !== me.email;
       }
       if (kind === 'settings' && p.data.league) data.league = structuredClone(p.data.league);
       if (kind === 'deal') {
@@ -243,6 +298,27 @@ export function createTour() {
         throw Error('لا يمكن نقل المهمة.');
       const id = p.id || insert(kind, data, p.clientId);
       const r = rows.find((x) => x.id === id)!;
+      if (kind === 'task') {
+        if (
+          r.started &&
+          (['قيد المراجعة', 'متوقفة', 'مطلوب تعديل', 'مكتملة'].includes(data.status) ||
+            r.owner !== p.owner)
+        )
+          stop(r);
+        if (!p.id || data.status !== r.data.status || r.owner !== p.owner) {
+          const event = {
+            id: crypto.randomUUID(),
+            task: id,
+            by: me.name,
+            kind: 'state',
+            text: data.status + (p.reviewNote ? ' · ' + p.reviewNote : ''),
+            at: stamp(),
+            mentions: [],
+          };
+          events.unshift(event);
+          inbox.unshift({ ...event, body: event.text, title: data.title, seen: false });
+        }
+      }
       Object.assign(r, {
         data,
         ...(kind === 'task' ? { fileCount: p.sampleFiles ?? r.fileCount ?? 0 } : {}),

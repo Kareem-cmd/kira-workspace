@@ -620,6 +620,108 @@ console.log(
     'PASS: task assignment, in-progress, private files, reassignment, queue leases and financial role.',
   );
 }
+// Upgrade an already-populated database before exercising the new policy.
+await db.exec('reset role');
+const operationsMigration = await fs.readFile(
+  new URL('../supabase/migrations/20261225124641_team_operations.sql', import.meta.url),
+  'utf8',
+);
+await db.exec(operationsMigration.replace(/-- CRON-BEGIN[\s\S]*?-- CRON-END/, ''));
+{
+  const ops = async (p) =>
+    (await db.query('select public.kira_ops($1::jsonb) as x', [JSON.stringify(p)])).rows[0].x;
+  const portal = async (k) => (await db.query('select public.kira_portal($1) as x', [k])).rows[0].x;
+  const employee = 'delivery@example.test';
+  const staff = 'sales@example.test';
+  const job = { title: 'Important', status: 'مفتوحة', priority: 'عادية', notes: 'private only' };
+  await as('admin');
+  const { id } = await save('task', job, '', { owner: employee });
+  assert.equal((await state()).copies.length, 1);
+  const copy = await ops({ action: 'backup', day: (await state()).copies[0].day });
+  assert.ok(copy['public.kira_records'].length);
+  assert.ok(copy['public.kira_finance']);
+  await as('sales');
+  await rejects(() => ops({ action: 'thread', id }), /متاحة/);
+  await rejects(() => ops({ action: 'backup' }), /غير مسموح/);
+  await rejects(() => ops({ action: 'share', id: c.id, selection: [doc.id] }), /غير مسموح/);
+  await as('delivery');
+  let s = await state();
+  assert.ok(!s.copies && !s.shares && s.inbox.find((x) => x.task === id));
+  const work = async (status, version, extra = {}) =>
+    save('task', { ...job, requiresReview: false, status }, '', { id, version, ...extra });
+  await rejects(() => work('مكتملة', 1), /الاعتماد/);
+  await work('قيد التنفيذ', 1);
+  await ops({ action: 'start', id });
+  await rejects(() => ops({ action: 'start', id }), /المؤقت/);
+  await rejects(() => ops({ action: 'comment', id, text: 'No', mentions: [staff] }), /المنشن/);
+  await ops({ action: 'comment', id, text: 'review', mentions: [owner] });
+  await work('متوقفة', 2);
+  let thread = await ops({ action: 'thread', id });
+  assert.ok(thread.time[0].stop);
+  assert.equal(thread.events.filter((e) => e.kind === 'comment').length, 1);
+  await work('قيد المراجعة', 3);
+  await as('admin');
+  s = await state();
+  assert.ok(s.inbox.some((x) => x.task === id && x.body.includes('أشار')));
+  await ops({ action: 'read', id: s.inbox[0].id });
+  assert.ok((await state()).inbox.find((x) => x.id === s.inbox[0].id).seen);
+  await rejects(() => work('مطلوب تعديل', 4), /التعديلات/);
+  await work('مطلوب تعديل', 4, { reviewNote: 'revise' });
+  await as('delivery');
+  await work('قيد المراجعة', 5);
+  const score = async () => (await state()).scores.totals.find((x) => x.email === employee).tasks;
+  const tasksBefore = await score();
+  await as('admin');
+  await work('مكتملة', 6);
+  assert.equal(await score(), tasksBefore + 1);
+  await as('delivery');
+  await rejects(() => work('مفتوحة', 7), /الاعتماد/);
+  await as('admin');
+  let mt = await ops({
+    action: 'meeting',
+    date: '2027-01-05T12:35',
+    text: 'handover',
+    minutes: 30,
+    guests: [employee],
+  });
+  await as('sales');
+  assert.ok(!(await state()).meetings.some((x) => x.id === mt.id));
+  await rejects(() => ops({ action: 'cancel', id: mt.id }), /غير مسموح/);
+  await as('delivery');
+  assert.ok((await state()).meetings.some((x) => x.id === mt.id && x.date === '2027-01-05T12:35'));
+  await as('admin');
+  await ops({ action: 'cancel', id: mt.id });
+  assert.ok(!(await state()).meetings.some((x) => x.id === mt.id));
+  const pj = await save(
+    'project',
+    { title: 'Launch', status: 'قيد التنفيذ', notes: 'staff eyes only' },
+    c.id,
+  );
+  const share = { action: 'share', id: c.id, selection: [pj.id, doc.id], text: 'welcome', days: 7 };
+  await rejects(() => ops({ ...share, selection: [id] }), /لنفس العميل/);
+  const key = (await ops(share)).key;
+  assert.equal(key.length, 64);
+  await db.exec('reset role;set role anon');
+  await rejects(() => state(), /permission denied/);
+  await rejects(() => ops({ action: 'thread', id }), /permission denied/);
+  await rejects(() => db.query('select * from kira_private.links'), /permission denied/);
+  const view = await portal(key);
+  assert.equal(view.items.length, 2);
+  assert.doesNotMatch(
+    JSON.stringify(view),
+    /staff eyes only|owner_email|private only|Snapshot|@example/,
+  );
+  assert.equal(await portal(key.slice(0, 60) + 'ZZZZ'), null);
+  await as('admin');
+  const rotated = (await ops(share)).key;
+  assert.equal(await portal(key), null);
+  await ops({ action: 'revoke', id: c.id });
+  assert.equal(await portal(rotated), null);
+  console.log(
+    'PASS: permissions, notifications, mentions, clocks, reviews, scoring, calendar, snapshots and isolated client links.',
+  );
+}
+
 await db.close();
 const { financeSummary } = await import('../lib/finance.ts');
 const fr = (kind, amount, status = 'pending', currency = 'EGP', date = '2026-10-01', paidDate = '') => ({

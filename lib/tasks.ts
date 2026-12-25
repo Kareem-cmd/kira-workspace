@@ -1,6 +1,24 @@
 import type { Member, Row } from './model';
 
-export const taskStages = ['مفتوحة', 'قيد التنفيذ', 'مكتملة'] as const;
+export const taskStages = [
+  'مفتوحة',
+  'قيد التنفيذ',
+  'متوقفة',
+  'قيد المراجعة',
+  'مطلوب تعديل',
+  'مكتملة',
+] as const;
+export const needsApproval = (r: Row) =>
+  !!(
+    r.clientId ||
+    r.data.requiresReview ||
+    r.data.status === 'قيد المراجعة' ||
+    r.data.status === 'مطلوب تعديل'
+  );
+export const availableStates = (admin: boolean, required: boolean, status: string) =>
+  taskStages.filter(
+    (s) => admin || s === status || (s !== 'مطلوب تعديل' && (!required || s !== 'مكتملة')),
+  );
 export const canManageTask = (me: Member, r: Row) => me.role === 'admin' || me.email === r.owner;
 export const cairoTime = () =>
   new Intl.DateTimeFormat('en-GB', {

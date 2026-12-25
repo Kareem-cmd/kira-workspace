@@ -1,5 +1,5 @@
 import { useState, useRef, type ReactNode } from 'react';
-import { compareTasks, overdue } from '@/lib/tasks';
+import { compareTasks, overdue, taskStages } from '@/lib/tasks';
 import { ListChecks, Plus, ChevronDown, ArrowUpLeft, UserRoundPlus } from 'lucide-react';
 import { day, type Row } from '@/lib/model';
 import './my-tasks.css';
@@ -18,7 +18,7 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [completed, showCompleted] = useState(false);
+  const [stage, chooseStage] = useState('');
   const [limit, setLimit] = useState(4);
   const field = useRef<HTMLInputElement>(null);
   const [team, chooseTeam] = useState(false);
@@ -27,13 +27,17 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
   const done = current.filter((r) => r.data.status === 'مكتملة').sort(compareTasks);
   const today = day();
   const late = pending.filter((r) => overdue(r, today)).length;
-  const list = completed ? done : pending;
+  const list = !stage
+    ? pending
+    : stage === 'متأخرة'
+      ? pending.filter((r) => overdue(r, today))
+      : current.filter((r) => r.data.status === stage).sort(compareTasks);
   const count = (n: number) => n.toLocaleString('ar-EG');
   function revealTask(assigned = false) {
     chooseTeam(assigned && !!teamRows);
     setTitle('');
     setError('');
-    showCompleted(false);
+    chooseStage('');
     setLimit(4);
   }
   async function submit() {
@@ -43,11 +47,16 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
     try {
       await create(title.trim());
       setTitle('');
-      showCompleted(false);
+      chooseStage('');
       chooseTeam(false);
       const due = day();
       // Keep the newest ordinary task visible even with an overdue backlog.
-      setLimit(Math.max(4, 1 + pending.filter((r) => r.data.due && r.data.due <= due).length));
+      setLimit(
+        Math.max(
+          4,
+          1 + rows.filter((r) => r.data.status !== 'مكتملة' && r.data.due && r.data.due <= due).length,
+        ),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذّر الحفظ. راجع اتصالك.');
     } finally {
@@ -70,7 +79,7 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
                 aria-pressed={team === !!i}
                 onClick={() => {
                   chooseTeam(!!i);
-                  showCompleted(false);
+                  chooseStage('');
                   setLimit(4);
                 }}
               >
@@ -128,24 +137,33 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
         </p>
       )}
       <div className="k-tabs" role="group" aria-label="حالة مهامي">
-        {[pending, done].map((group, i) => (
+        {['', ...taskStages, ...(late || stage === 'متأخرة' ? ['متأخرة'] : [])].map((s) => (
           <button
-            key={i}
-            aria-pressed={completed === !!i}
+            key={s}
+            className={s === 'متأخرة' ? 'late' : undefined}
+            aria-pressed={stage === s}
             onClick={() => {
-              showCompleted(!!i);
+              chooseStage(s);
               setLimit(4);
             }}
           >
-            {i ? 'مكتملة' : 'غير مكتملة'} <b>{count(group.length)}</b>
+            {s || 'غير مكتملة'}{' '}
+            <b>
+              {count(
+                !s
+                  ? pending.length
+                  : s === 'متأخرة'
+                    ? late
+                    : current.filter((r) => r.data.status === s).length,
+              )}
+            </b>
           </button>
         ))}
-        {!completed && late > 0 && <span className="late">{count(late)} متأخرة</span>}
       </div>
       {!list.length && (
         <p className="k-empty">
-          {completed
-            ? 'لسه مفيش مهام مكتملة.'
+          {stage
+            ? 'مفيش مهام بالحالة دي.'
             : done.length
               ? 'كل المهام اتعملت. شغل ممتاز!'
               : 'مفيش مهام معلّقة. أضف مهمة أو افتح اللوحة.'}

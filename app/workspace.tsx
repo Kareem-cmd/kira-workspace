@@ -6,7 +6,12 @@ import { aggregate, sharedScores, memberKey, standings, rulesFor, withCompletion
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { invitationNotice, automaticInvite } from '@/lib/invitations';
 import { sendInvitation, supabase, asset, onlineStore, type Store } from '@/lib/supabase';
-import { Menu, Bell, ClipboardCheck, PanelRightClose, X } from 'lucide-react';
+import { Calendar } from './calendar';
+import { Publish } from './portal';
+import { Inbox, Copies, TimeLabel } from './work-log';
+import { operation, type Act } from '@/lib/operations';
+import { needsApproval, taskStages } from '@/lib/tasks';
+import { Menu, CalendarDays, Timer, ClipboardCheck, PanelRightClose, X } from 'lucide-react';
 import {
   LayoutDashboard,
   Users,
@@ -62,6 +67,7 @@ const nav = [
   ['الإعدادات', Settings],
   ['مالية الشركة', Wallet],
   ['المهام', ClipboardCheck],
+  ['التقويم', CalendarDays],
 ] as const;
 const nums = (n: number) => new Intl.NumberFormat('ar-EG').format(n);
 function EmptyState({
@@ -124,6 +130,7 @@ export default function Workspace({
     [selectedPreview, setPreview] = useState<Row | null>(null),
     [busy, setBusy] = useState(false),
     [view, setView] = useState('board');
+  const [focusMeet, focusMeeting] = useState('');
   const [detail, setDetail] = useState<{ title: string; items: Row[] } | null>(null);
   const { rows, members, activities, me } = data;
   const clients = rows.filter((r) => r.kind === 'client'),
@@ -140,6 +147,12 @@ export default function Workspace({
   const allowed = (k: Kind) => !!me && canWrite(me.role, k);
   const studio = rows.find((r) => r.kind === 'settings');
   const tour = !!exitTour;
+  const clockTask = tasks.find((r) => r.started);
+  const act: Act = async (action, p = {}) => {
+    const res = tour ? await (store as any).demoOp(action, p) : await operation(action, p);
+    if (!['thread', 'backup'].includes(action)) await load(true);
+    return res;
+  };
   const shared = useMemo(() => sharedScores(data.scores, members), [data.scores, members]);
   const month = shared?.month ?? today.slice(0, 7);
   const ready = tour || !!shared;
@@ -192,6 +205,7 @@ export default function Workspace({
     const area = document.querySelector<HTMLElement>('main.work-area');
     const switchPage = () => {
       setPage(n);
+      if (n !== 9) focusMeeting('');
       setQ(query);
       setFilter(f);
       setOwnerFilter('');
@@ -232,6 +246,19 @@ export default function Workspace({
     setEdit(null);
     find(false);
   }, [me?.email, me?.role]);
+  useEffect(() => {
+    if (
+      edit?.kind === 'task' &&
+      edit.row &&
+      me &&
+      !loading &&
+      !error &&
+      !tasks.some((r) => r.id === edit.row.id && canManageTask(me, r))
+    ) {
+      setEdit(null);
+      toast.info('المهمة لم تعد متاحة لحسابك');
+    }
+  }, [rows, edit, me, loading, error]);
   const sendingTask = useRef(0);
   const retryMail =
     !tour && me?.role === 'admin' && tasks.some((r) => r.mail === 'pending' || r.mail === 'retry');
@@ -376,6 +403,9 @@ export default function Workspace({
         ...p,
         version: p.version + 1,
         data: { ...p.data, status: old?.data.status || 'مفتوحة' },
+        ...(old?.data.status === 'مطلوب تعديل'
+          ? { reviewNote: 'تراجع المدير عن الاعتماد. راجع الملاحظات السابقة.' }
+          : {}),
       };
       delete back.quickCompletion;
       toast.success((p.clientId ? 'اكتملت المتابعة' : 'اكتملت المهمة') + (tour ? ' في الجولة' : ''), {
@@ -394,6 +424,24 @@ export default function Workspace({
   }
   async function quick(r: Row, patch: any) {
     if (busy) return;
+    if (r.kind === 'task' && me) {
+      if (!canEdit(r)) return;
+      if (me.role !== 'admin' && needsApproval(r) && r.data.status === 'مكتملة') {
+        openDetail(r);
+        return;
+      }
+      if (me.role !== 'admin' && patch.status === 'مكتملة' && needsApproval(r))
+        patch = { ...patch, status: 'قيد المراجعة' };
+      if (patch.status === r.data.status) return;
+      if (patch.status === 'مطلوب تعديل') {
+        if (me.role !== 'admin') {
+          toast.error('طلب التعديل للمدير فقط');
+          return;
+        }
+        setEdit({ kind: 'task', row: r, data: patch });
+        return;
+      }
+    }
     setBusy(true);
     try {
       await save({
@@ -499,6 +547,7 @@ export default function Workspace({
     );
   }
   const taskProps = {
+    admin: me?.role === 'admin',
     canEdit,
     open: openDetail,
     ownerName,
@@ -626,7 +675,7 @@ export default function Workspace({
       </div>
       <nav>
         {[
-          [0, 8, 1, 2, 3, 4],
+          [0, 8, 9, 1, 2, 3, 4],
           [7, 5, 6],
         ].map((group, i) => (
           <div key={i}>
@@ -726,15 +775,22 @@ export default function Workspace({
             </button>
             <Controls />
             <ThemePicker />
-            <button
-              className="round alert"
-              title="المواعيد المستحقة والمتأخرة"
-              aria-label="تنبيهات المواعيد"
-              onClick={() => drill('مواعيد اليوم والمتأخرات', reminders)}
-            >
-              <Bell size={19} />
-              {!!reminders.length && <small>{reminders.length}</small>}
-            </button>
+            <Inbox
+              act={act}
+              inbox={data.inbox || []}
+              reminders={reminders}
+              open={(id) => {
+                const r = rows.find((x) => x.id === id);
+                if (r) openDetail(r);
+                else toast.info('السجل لم يعد متاحًا');
+              }}
+              meeting={(id) => {
+                if (data.meetings?.some((m) => m.id === id)) {
+                  focusMeeting(id);
+                  go(9);
+                } else toast.info('تم إلغاء الاجتماع');
+              }}
+            />
           </header>
         )}
         <main key={page} className="work-area" data-view={page}>
@@ -793,12 +849,14 @@ export default function Workspace({
                             pendingTasks.filter((r) => overdue(r, today)).length +
                               ' متأخرة من ' +
                               pendingTasks.length +
-                              ' متابعة مفتوحة',
+                              ' مهمة غير مكتملة',
+                            'المهام والتسليمات والاجتماعات بتوقيت القاهرة',
                           ][page]}
                     </p>
                   </div>
                   {me &&
                     page !== 7 &&
+                    page !== 9 &&
                     !(tour && page === 5) &&
                     (headerAction[0] === 'member'
                       ? me.role === 'admin'
@@ -816,6 +874,24 @@ export default function Workspace({
                       </button>
                     )}
                 </div>
+                {clockTask && (
+                  <button className="op-running" onClick={() => openDetail(clockTask)}>
+                    <Timer size={15} />
+                    المؤقت يعمل · {clockTask.data.title}
+                    <TimeLabel row={clockTask} />
+                  </button>
+                )}
+                {page === 9 && (
+                  <Calendar
+                    rows={due}
+                    members={members}
+                    me={me}
+                    meetings={data.meetings || []}
+                    act={act}
+                    open={openDetail}
+                    initial={focusMeet}
+                  />
+                )}
                 {page === 0 && (
                   <Overview
                     leaderboard={league}
@@ -873,12 +949,10 @@ export default function Workspace({
                           options={[
                             { value: '', label: 'كل المهام والمتابعات' },
                             'بدون عميل',
-                            'مفتوحة',
-                            'قيد التنفيذ',
+                            ...taskStages,
                             'متأخرة',
                             'اليوم',
                             'عاجلة',
-                            'مكتملة',
                           ]}
                         />
                         <button
@@ -892,6 +966,7 @@ export default function Workspace({
                     )}
                     <TasksView
                       {...taskProps}
+                      stage={taskStages.find((s) => s === filter)}
                       list={tasks
                         .filter(matching)
                         .filter(
@@ -1345,6 +1420,7 @@ export default function Workspace({
                 )}
                 {page === 6 && me.role === 'admin' && (
                   <>
+                    {!tour && <Copies data={data} act={act} />}
                     <div className="settings-grid">
                       <section className="panel">
                         <div className="panel-title">
@@ -1574,6 +1650,7 @@ export default function Workspace({
                       <TabsTrigger value="tasks">المتابعات</TabsTrigger>
                       {showCommercial && <TabsTrigger value="documents">المستندات</TabsTrigger>}
                       <TabsTrigger value="projects">المشروعات</TabsTrigger>
+                      {me.role === 'admin' && <TabsTrigger value="portal">بوابة العميل</TabsTrigger>}
                     </TabsList>
                     <TabsContent value="overview">
                       {selected.data.notes && <p className="client-notes">{selected.data.notes}</p>}
@@ -1658,6 +1735,18 @@ export default function Workspace({
                           ))}
                       </TabsContent>
                     )}
+                    {me.role === 'admin' && (
+                      <TabsContent value="portal">
+                        <Publish
+                          key={selected.id}
+                          client={selected}
+                          rows={rows}
+                          tour={tour}
+                          act={act}
+                          share={data.shares?.find((s) => s.client === selected.id)}
+                        />
+                      </TabsContent>
+                    )}
                     <TabsContent value="tasks">
                       {taskList(tasks.filter((r) => r.clientId === selected.id))}
                     </TabsContent>
@@ -1728,6 +1817,7 @@ export default function Workspace({
             me &&
             (edit.kind === 'task' ? (
               <TaskEditor
+                act={act}
                 key={edit.row?.id || 'new'}
                 edit={edit}
                 me={me}
