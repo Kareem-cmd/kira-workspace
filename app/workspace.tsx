@@ -62,6 +62,7 @@ import { TaskEditor } from './task-editor';
 import { canManageTask, overdue, compareTasks, taskLink } from '@/lib/tasks';
 import { taskMail, updateFiles, clearSamples } from '@/lib/task-files';
 import { MyTasks } from './my-tasks';
+import { useLayout } from './use-layout';
 import { Finance } from './finance';
 import { Sections } from './sections';
 import { ThemePicker, useThemeChoice, Overview, Status, Finder, matches, labels } from './enhancements';
@@ -122,7 +123,11 @@ function Badge({ text }: { text: string }) {
 export default function Workspace({
   store = onlineStore,
   exitTour,
+  userId,
+  savedLayout,
 }: {
+  userId?: string;
+  savedLayout?: unknown;
   store?: Store;
   exitTour?: () => void;
 }) {
@@ -141,6 +146,16 @@ export default function Workspace({
     [view, setView] = useState('board');
   const [section, switchTo] = useState(0);
   const display = useThemeChoice();
+  const layout = useLayout(userId, savedLayout);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (!wide) return;
+    function exit(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) setWide(false);
+    }
+    window.addEventListener('keydown', exit);
+    return () => window.removeEventListener('keydown', exit);
+  }, [wide]);
   const [filtersOpen, revealFilters] = useState(false);
   const [focusMeet, focusMeeting] = useState('');
   const [detail, setDetail] = useState<{ title: string; items: Row[] } | null>(null);
@@ -217,6 +232,7 @@ export default function Workspace({
     const area = document.querySelector<HTMLElement>('main.work-area');
     const switchPage = () => {
       setPage(n);
+      setWide(false);
       switchTo(pane);
       revealFilters(false);
       if (n !== 9) focusMeeting('');
@@ -778,7 +794,7 @@ export default function Workspace({
     </>
   );
   return (
-    <div className={'studio ' + (collapsed ? 'compact' : '')}>
+    <div className={'studio ' + (collapsed ? 'compact' : '') + (wide && page === 0 ? ' dash-wide' : '')}>
       <Toaster position="bottom-left" richColors />
       {me && (
         <Moments
@@ -963,6 +979,10 @@ export default function Workspace({
                   <Overview
                     key={me.email + me.role}
                     leaderboard={league}
+                    control={layout}
+                    wide={wide}
+                    setWide={setWide}
+                    leaders={ready ? board.people : undefined}
                     rows={rows}
                     members={members}
                     activities={activities}
@@ -981,15 +1001,12 @@ export default function Workspace({
                       focusMeeting(id);
                       go(9);
                     }}
-                    myTasks={(team, chooseTeam) => (
+                    myTasks={(scope) => (
                       <MyTasks
-                        team={team}
-                        chooseTeam={chooseTeam}
-                        rows={tasks.filter((r) => r.owner === me.email)}
-                        teamRows={me.role === 'admin' ? tasks : undefined}
+                        {...scope}
+                        actions={taskProps}
+                        control={layout}
                         all={() => go(8)}
-                        busy={busy}
-                        renderList={taskList}
                         create={async (title) =>
                           save({
                             kind: 'task',
@@ -1037,6 +1054,8 @@ export default function Workspace({
                       </>,
                     )}
                     <TasksView
+                      control={layout}
+                      key={filter + ':' + ownerFilter}
                       {...taskProps}
                       stage={taskStages.find((s) => s === filter)}
                       list={tasks

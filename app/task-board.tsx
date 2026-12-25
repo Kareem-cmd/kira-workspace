@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { CalendarDays, ChevronLeft, ChevronRight, UsersRound } from 'lucide-react';
+import { layouts, monthDays, groupByDay, type Layout } from '@/lib/dashboard';
+import type { LayoutControl } from './use-layout';
 import {
   Check,
   MessageSquareText,
@@ -25,10 +28,11 @@ import {
   taskStages,
   compareTasks,
   overdue,
+  cairoTime,
   deadline,
 } from '@/lib/tasks';
 
-type Props = {
+export type TaskProps = {
   list: Row[];
   admin: boolean;
   canEdit: (r: Row) => boolean;
@@ -70,15 +74,25 @@ export function TaskRows({
   board = false,
   stage,
   compact = false,
-}: Props) {
+}: TaskProps) {
   const [drag, setDrag] = useState(''),
     [over, highlight] = useState('');
-  const today = day();
+  const today = day(),
+    now = cairoTime();
+  function canDrop(r: Row, s: string) {
+    return (
+      canEdit(r) &&
+      !busy &&
+      r.data.status !== s &&
+      availableStates(admin, needsApproval(r), r.data.status).some((t) => t === s) &&
+      !(!admin && needsApproval(r) && r.data.status === 'مكتملة')
+    );
+  }
   const sorted = [...list].sort(compareTasks);
   function item(r: Row) {
     const allowed = canEdit(r) && !busy,
       done = r.data.status === 'مكتملة',
-      late = overdue(r, today),
+      late = overdue(r, today, now),
       urgent = r.data.priority === 'عاجلة';
     const moderated = needsApproval(r) && !admin;
     const steps = Array.isArray(r.data.steps) ? r.data.steps : [];
@@ -216,6 +230,7 @@ export function TaskRows({
       {taskStages.map((s, i) => {
         if (stage && stage !== s) return null;
         const group = sorted.filter((r) => r.data.status === s);
+        const moving = drag ? sorted.find((r) => r.id === drag) : undefined;
         return (
           <section
             aria-label={s}
@@ -223,7 +238,7 @@ export function TaskRows({
             className={'k-column' + (over === s ? ' over' : '')}
             data-state={i}
             onDragOver={(e) => {
-              if (drag) {
+              if (moving && canDrop(moving, s)) {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
                 highlight(s);
@@ -235,7 +250,7 @@ export function TaskRows({
             onDrop={(e) => {
               e.preventDefault();
               const r = sorted.find((t) => t.id === drag);
-              if (r && canEdit(r) && r.data.status !== s && !busy) change(r, s);
+              if (r && canDrop(r, s)) change(r, s);
               setDrag('');
               highlight('');
             }}
@@ -245,43 +260,180 @@ export function TaskRows({
               <b>{group.length}</b>
             </h3>
             {group.map(item)}
-            {!group.length && <p className="k-empty">{drag ? 'أفلت المهمة هنا' : 'لا توجد مهام'}</p>}
+            {!group.length && (
+              <p className="k-empty">
+                {moving && canDrop(moving, s) ? 'أفلت المهمة هنا' : 'لا توجد مهام'}
+              </p>
+            )}
           </section>
         );
       })}
     </div>
   );
 }
-export function TasksView(props: Props) {
-  const [board, setBoard] = useState(() => {
-    try {
-      return localStorage.getItem('kira-task-view') === 'board';
-    } catch {
-      return false;
-    }
+
+const viewNames = { list: 'قائمة', board: 'كانبان', month: 'تقويم', groups: 'حسب المسؤول' };
+const icons = { list: List, board: Columns3, month: CalendarDays, groups: UsersRound };
+export function LayoutPicker({ control }: { control: LayoutControl }) {
+  return (
+    <div className="layout-picker" role="group" aria-label="طريقة عرض المهام">
+      {layouts.map((value) => {
+        const Icon = icons[value];
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={control.value.layout === value}
+            onClick={() => {
+              if (value !== control.value.layout) control.update({ layout: value });
+            }}
+          >
+            <Icon size={16} />
+            {viewNames[value]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+const fmt = (n: number) => n.toLocaleString('ar-EG');
+const toDate = (date: string) => new Date(date + 'T12:00Z');
+function monthLabel(month: string) {
+  return toDate(month + '-01').toLocaleDateString('ar-EG', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
   });
-  function view(on: boolean) {
-    setBoard(on);
-    try {
-      localStorage.setItem('kira-task-view', on ? 'board' : 'list');
-    } catch {}
+}
+function TaskMonth(props: TaskProps) {
+  const today = day(),
+    days = groupByDay([...props.list].sort(compareTasks));
+  const first = Array.from(days.keys()).filter(Boolean).sort();
+  const anchor = first.find((d) => d >= today) || first[first.length - 1] || today;
+  const [cursor, go] = useState(anchor);
+  const month = cursor.slice(0, 7),
+    cells = monthDays(month);
+  const [undated, setUndated] = useState(!first.length && days.has(''));
+  const pick = (date: string) => {
+    go(date);
+    setUndated(false);
+  };
+  const count = first.filter((d) => d.startsWith(month)).reduce((n, d) => n + days.get(d)!.length, 0);
+  const selected = undated ? '' : cursor;
+  const page = (delta: number) => {
+    const d = toDate(month + '-01');
+    d.setUTCMonth(d.getUTCMonth() + delta);
+    const key = d.toISOString().slice(0, 7);
+    pick(first.find((date) => date.startsWith(key)) || key + '-01');
+  };
+  return (
+    <div className="task-month">
+      <div className="month-top">
+        <button aria-label="الشهر السابق" onClick={() => page(-1)}>
+          <ChevronRight size={18} />
+        </button>
+        <strong>{monthLabel(month)}</strong>
+        <button aria-label="الشهر التالي" onClick={() => page(1)}>
+          <ChevronLeft size={18} />
+        </button>
+        <button onClick={() => pick(today)}>اليوم</button>
+        {days.has('') && (
+          <button aria-pressed={undated} onClick={() => setUndated(!undated)}>
+            بدون موعد ({fmt(days.get('')!.length)})
+          </button>
+        )}
+        <small>{fmt(count)} في الشهر</small>
+      </div>
+      <div className="month-grid">
+        {['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'].map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+        {cells.map((d) => {
+          const list = days.get(d) || [];
+          return (
+            <button
+              key={d}
+              data-faint={!d.startsWith(month)}
+              aria-current={d === today ? 'date' : undefined}
+              aria-pressed={selected === d}
+              aria-label={d + ' · عدد المهام ' + fmt(list.length)}
+              onClick={() => pick(d)}
+            >
+              <span>{fmt(Number(d.slice(-2)))}</span>
+              {list.length > 0 && (
+                <>
+                  <b>{fmt(list.length)}</b>
+                  <small title={list[0].data.title}>{list[0].data.title}</small>
+                </>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="chosen-day">
+        <strong>
+          {undated
+            ? 'بدون موعد'
+            : toDate(cursor).toLocaleDateString('ar-EG', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                timeZone: 'UTC',
+              })}
+        </strong>
+        {!!first.length && !days.has(selected) && (
+          <button onClick={() => pick(first.find((d) => d >= cursor) || first[first.length - 1])}>
+            اذهب ليوم فيه مهام <ChevronLeft size={15} />
+          </button>
+        )}
+      </div>
+      <TaskRows {...props} list={days.get(selected) || []} />
+    </div>
+  );
+}
+function ByOwner(props: TaskProps) {
+  const groups = new Map<string, Row[]>();
+  for (const r of [...props.list].sort(compareTasks)) {
+    if (!groups.has(r.owner)) groups.set(r.owner, []);
+    groups.get(r.owner)!.push(r);
   }
+  return (
+    <div className="owner-groups">
+      {Array.from(groups, ([owner, list]) => {
+        const done = list.filter((r) => r.data.status === 'مكتملة').length;
+        return (
+          <details key={owner} open>
+            <summary>
+              <ChevronDown size={16} />
+              <strong>{props.ownerName(owner) || 'بدون مسؤول'}</strong>
+              <progress max={list.length} value={done} aria-label="المهام المكتملة" />
+              <span>
+                اكتمل {fmt(done)} من {fmt(list.length)}
+              </span>
+            </summary>
+            <TaskRows {...props} list={list} />
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+export function TaskSurface({ layout, ...props }: TaskProps & { layout: Layout }) {
+  if (!props.list.length) return <p className="k-empty">لا توجد مهام مطابقة.</p>;
+  if (layout === 'month') return <TaskMonth {...props} />;
+  if (layout === 'groups') return <ByOwner {...props} />;
+  return <TaskRows {...props} board={layout === 'board'} />;
+}
+export function TasksView({ control, ...props }: TaskProps & { control: LayoutControl }) {
   return (
     <div className="k-views">
       <div className="k-switch">
         <h2>
-          عدد المهام <small>{props.list.length.toLocaleString('ar-EG')}</small>
+          عدد المهام <small>{fmt(props.list.length)}</small>
         </h2>
-        <div className="segment" role="group" aria-label="عرض المهام">
-          <button aria-pressed={board} onClick={() => view(true)}>
-            <Columns3 size={15} /> لوحة
-          </button>
-          <button aria-pressed={!board} onClick={() => view(false)}>
-            <List size={16} /> قائمة
-          </button>
-        </div>
+        <LayoutPicker control={control} />
       </div>
-      <TaskRows {...props} board={board} />
+      <TaskSurface {...props} layout={control.value.layout} />
     </div>
   );
 }

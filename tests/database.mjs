@@ -1058,3 +1058,64 @@ console.log(
   assert.equal(overdue(b, '2026-12-30', '12:01'), false);
   console.log('PASS: Arabic filenames, file limits, deep links, sorting and deadlines.');
 }
+
+{
+  const { preferences, defaultPrefs, monthDays, groupByDay, blankFilters, filterTasks } = await import(
+    '../lib/dashboard.ts'
+  );
+  const today = '2026-12-25';
+  const task = (id, due, status, extra = {}) => ({
+    kind: 'task',
+    id,
+    clientId: 'client',
+    data: { title: 'تصميم', priority: 'عادية', status, due, ...extra },
+  });
+  const rows = [
+    task('late', '2026-12-24', 'مفتوحة'),
+    task('review', today, 'قيد المراجعة', {
+      dueTime: '07:30',
+      priority: 'عاجلة',
+      projectId: 'p',
+      title: 'مُراجعة 2',
+    }),
+    task('due', today, 'قيد التنفيذ', { dueTime: '15:00' }),
+    task('closed', '2026-12-23', 'مكتملة'),
+    task('week', '2026-12-31', 'قيد التنفيذ'),
+    task('next', '2027-01-01', 'مفتوحة'),
+    { ...task('none', '', 'متوقفة'), clientId: '' },
+    { kind: 'client', data: { name: 'test' } },
+  ];
+  const find = (patch) =>
+    filterTasks(rows, { ...blankFilters, ...patch }, today, () => '', '09:00').map((r) => r.id);
+  assert.deepEqual(find({ period: 'week' }), ['review', 'due', 'week']);
+  assert.deepEqual(find({ period: 'late' }), ['late', 'review']);
+  assert.deepEqual(find({ status: 'unfinished', period: 'month' }), ['late', 'review', 'due', 'week']);
+  assert.deepEqual(
+    find({
+      status: 'قيد المراجعة',
+      period: 'today',
+      priority: 'عاجلة',
+      client: 'client',
+      project: 'p',
+      query: 'مراجعة ٢',
+    }),
+    ['review'],
+  );
+  assert.deepEqual(find({ period: 'none', client: 'none' }), ['none']);
+  assert.deepEqual(find({ priority: 'عاجلة', status: 'مكتملة' }), []);
+  assert.equal(groupByDay(rows.slice(0, -1)).get(today).length, 2);
+  assert.equal(groupByDay(rows.slice(0, -1)).get('')[0].id, 'none');
+  assert.equal(monthDays('2024-02').includes('2024-02-29'), true);
+  assert.equal(monthDays('2027-01').length, 42);
+  assert.equal(monthDays('2027-01')[0], '2026-12-26');
+  assert.deepEqual(preferences({ layout: 'bad', home: -1, role: 'admin', race: 'false' }), defaultPrefs);
+  assert.deepEqual(preferences({ layout: 'month', home: 3, race: false, team: true }), {
+    ...defaultPrefs,
+    layout: 'month',
+    home: 3,
+    race: false,
+  });
+  console.log(
+    'PASS: dashboard filters, Cairo deadlines, month rollover, task groups and presentation settings.',
+  );
+}

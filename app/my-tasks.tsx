@@ -1,69 +1,118 @@
-import { useState, useRef, type ReactNode } from 'react';
-import { compareTasks, overdue, taskStages } from '@/lib/tasks';
+import { useState, useRef } from 'react';
 import {
   Plus,
   ChevronDown,
   ArrowUpLeft,
   UserRoundPlus,
   SlidersHorizontal,
+  Search,
+  X,
   CheckCheck,
 } from 'lucide-react';
 import { day, type Row } from '@/lib/model';
+import { taskStages, compareTasks } from '@/lib/tasks';
+import { blankFilters, periods, type Filters } from '@/lib/dashboard';
+import { TaskSurface, LayoutPicker, type TaskProps } from './task-board';
+import type { LayoutControl } from './use-layout';
 import './my-tasks.css';
 
-type Props = {
+export type TaskScope = {
+  filters: Filters;
+  changeFilters: (f: Filters) => void;
   rows: Row[];
-  teamRows?: Row[];
-  team: boolean;
-  chooseTeam: (show: boolean) => void;
+  own: Row[];
+  projects: Row[];
+  clients: Row[];
+  owner: string;
+  reveal: (assigned: boolean) => void;
+};
+type Props = TaskScope & {
+  actions: Omit<TaskProps, 'list'>;
+  control: LayoutControl;
   all: () => void;
-  renderList: (rows: Row[]) => ReactNode;
   create: (title: string) => Promise<void>;
   more: (title: string, onSaved: (assigned?: boolean) => void) => void;
-  busy: boolean;
 };
-
-function initialCount() {
-  return window.matchMedia('(max-width: 620px)').matches ? 2 : 3;
-}
-
+const count = (n: number) => n.toLocaleString('ar-EG');
 export function MyTasks({
+  filters,
+  changeFilters,
   rows,
-  teamRows,
-  team,
-  chooseTeam,
+  own,
+  projects,
+  clients,
+  owner,
+  reveal,
+  control,
+  actions,
   all,
-  renderList,
   create,
   more,
-  busy,
 }: Props) {
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [stage, chooseStage] = useState('');
-  const [pageSize] = useState(initialCount);
-  const [limit, setLimit] = useState(pageSize);
-  const field = useRef<HTMLInputElement>(null);
   const [adding, compose] = useState(false);
-  const current = team && teamRows ? teamRows : rows;
-  const pending = current.filter((r) => r.data.status !== 'مكتملة').sort(compareTasks);
-  const done = current.filter((r) => r.data.status === 'مكتملة').sort(compareTasks);
-  const today = day();
-  const late = pending.filter((r) => overdue(r, today)).length;
-  const list = !stage
-    ? pending
-    : stage === 'متأخرة'
-      ? pending.filter((r) => overdue(r, today))
-      : current.filter((r) => r.data.status === stage).sort(compareTasks);
-  const count = (n: number) => n.toLocaleString('ar-EG');
+  const [expanded, expand] = useState(false);
+  const [limit, setLimit] = useState(6);
+  const field = useRef<HTMLInputElement>(null);
+  const { busy, admin } = actions;
+  const list = [...rows].sort(compareTasks);
+  const byList = control.value.layout === 'list';
+  const choices: { key: keyof Filters; label: string; values: [string, string][] }[] = [
+    {
+      key: 'status',
+      label: 'الحالة',
+      values: [
+        ['', 'كل الحالات'],
+        ['unfinished', 'غير مكتملة'],
+        ...taskStages.map((s): [string, string] => [s, s]),
+      ],
+    },
+    { key: 'period', label: 'موعد التسليم', values: Object.entries(periods) },
+    {
+      key: 'priority',
+      label: 'الأولوية',
+      values: [
+        ['', 'كل الأولويات'],
+        ['عاجلة', 'عاجلة'],
+        ['عادية', 'عادية'],
+      ],
+    },
+    {
+      key: 'client',
+      label: 'العميل',
+      values: [
+        ['', 'كل العملاء'],
+        ['none', 'بدون عميل'],
+        ...clients.map((r): [string, string] => [r.id, r.data.name]),
+      ],
+    },
+    {
+      key: 'project',
+      label: 'المشروع',
+      values: [
+        ['', 'كل المشروعات'],
+        ['none', 'بدون مشروع'],
+        ...projects.map((r): [string, string] => [r.id, r.data.title]),
+      ],
+    },
+  ];
+  const active = choices.filter((x) => filters[x.key]);
+  function change(patch: Partial<Filters>) {
+    setLimit(6);
+    changeFilters({ ...filters, ...patch });
+  }
+  function clear() {
+    changeFilters(blankFilters);
+    setLimit(6);
+  }
   function revealTask(assigned = false) {
-    chooseTeam(assigned && !!teamRows);
+    reveal(assigned);
     setTitle('');
     setError('');
     compose(false);
-    chooseStage('');
-    setLimit(pageSize);
+    setLimit(6);
   }
   async function submit() {
     if (busy || saving || !title.trim()) return;
@@ -71,16 +120,11 @@ export function MyTasks({
     setError('');
     try {
       await create(title.trim());
-      setTitle('');
-      compose(false);
-      chooseStage('');
-      chooseTeam(false);
-      const due = day();
-      // Keep the newest ordinary task visible even with an overdue backlog.
+      revealTask(false);
       setLimit(
         Math.max(
-          pageSize,
-          1 + rows.filter((r) => r.data.status !== 'مكتملة' && r.data.due && r.data.due <= due).length,
+          6,
+          1 + own.filter((r) => r.data.status !== 'مكتملة' && r.data.due && r.data.due <= day()).length,
         ),
       );
     } catch (e) {
@@ -91,55 +135,83 @@ export function MyTasks({
     }
   }
   return (
-    <section className="panel slab my-tasks" aria-label={team && teamRows ? 'مهام الفريق' : 'مهامي'}>
-      <div className="my-head">
-        {teamRows ? (
-          <div className="my-scope" role="group" aria-label="اختيار المهام">
-            {['مهامي', 'مهام الفريق'].map((s, i) => (
-              <button
-                key={s}
-                aria-pressed={team === !!i}
-                onClick={() => {
-                  chooseTeam(!!i);
-                  chooseStage('');
-                  setLimit(pageSize);
-                }}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <h2>مهامي</h2>
-        )}
-        <label className="my-filter">
-          <SlidersHorizontal size={14} />
-          {stage || 'غير مكتملة'}
-          <span>{count(list.length)}</span>
-          <ChevronDown size={14} />
-          <select
-            aria-label={team && teamRows ? 'حالة مهام الفريق' : 'حالة مهامي'}
-            value={stage}
-            onChange={(e) => {
-              chooseStage(e.target.value);
-              setLimit(pageSize);
-            }}
+    <section id="dashboard-tasks" aria-label="مساحة المهام" className="dash-tasks my-tasks">
+      <div className="task-title">
+        <h2>
+          المهام <span aria-live="polite">{count(list.length)}</span>
+        </h2>
+        <LayoutPicker control={control} />
+        <div className="task-actions">
+          {!adding && (
+            <button className="quick-task" onClick={() => compose(true)}>
+              <Plus size={16} />
+              مهمة سريعة
+            </button>
+          )}
+          <button
+            className="secondary"
+            disabled={busy || saving}
+            onClick={() => more(title.trim(), revealTask)}
           >
-            {['', ...taskStages, 'متأخرة'].map((s) => (
-              <option key={s} value={s}>
-                {s || 'غير مكتملة'} ·{' '}
-                {count(
-                  !s
-                    ? pending.length
-                    : s === 'متأخرة'
-                      ? late
-                      : current.filter((r) => r.data.status === s).length,
-                )}
-              </option>
-            ))}
-          </select>
-        </label>
+            <UserRoundPlus size={16} />
+            {admin ? 'إسناد مهمة' : 'مهمة بتفاصيل'}
+          </button>
+        </div>
       </div>
+      <div className="task-tools">
+        <label className="task-search">
+          <Search size={16} />
+          <input
+            type="search"
+            value={filters.query}
+            onChange={(e) => change({ query: e.target.value })}
+            aria-label="بحث في المهام"
+            placeholder="ابحث عن مهمة…"
+          />
+        </label>
+        <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          <SlidersHorizontal size={15} />
+          تصفية {active.length ? count(active.length) : ''}
+        </button>
+        {active.map(({ key, values, label }) => (
+          <button
+            className="filter-tag"
+            key={key}
+            aria-label={'إلغاء فلتر ' + label}
+            onClick={() => change({ [key]: '' })}
+          >
+            {values.find(([v]) => filters[key] === v)?.[1] || label} <X size={13} />
+          </button>
+        ))}
+        {!!(active.length || filters.query) && (
+          <button className="clear-tasks" onClick={clear}>
+            مسح الفلاتر
+          </button>
+        )}
+        <button className="all-tasks" onClick={all}>
+          صفحة المهام <ArrowUpLeft size={15} />
+        </button>
+      </div>
+      {expanded && (
+        <div className="task-options">
+          {choices.map(({ key, label, values }) => (
+            <label key={key}>
+              {label}
+              <select
+                aria-label={'تصفية المهام حسب ' + label}
+                value={filters[key]}
+                onChange={(e) => change({ [key]: e.target.value })}
+              >
+                {values.map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
       {adding && (
         <form
           onSubmit={(e) => {
@@ -183,45 +255,48 @@ export function MyTasks({
           {error}
         </p>
       )}
-      {!list.length && (
-        <p className="k-empty">
-          {!stage && <CheckCheck size={22} />}
-          {stage
-            ? 'مفيش مهام بالحالة دي.'
-            : done.length
-              ? 'كل المهام اتعملت. شغل ممتاز!'
-              : 'مفيش مهام معلّقة. أضف مهمة أو افتح اللوحة.'}
-        </p>
-      )}
-      {list.length > 0 && renderList(list.slice(0, limit))}
-      {list.length > pageSize && (
-        <button
-          className="slab-link"
-          onClick={() => setLimit(limit < list.length ? limit + 8 : pageSize)}
-        >
-          {limit < list.length ? 'عرض المزيد (' + count(list.length - limit) + ')' : 'عرض أقل'}{' '}
-          <ChevronDown
-            size={16}
-            style={{ transform: limit >= list.length ? 'rotate(180deg)' : undefined }}
+
+      {list.length > 0 ? (
+        <>
+          <TaskSurface
+            {...actions}
+            layout={control.value.layout}
+            list={byList ? list.slice(0, limit) : list}
+            key={JSON.stringify([
+              owner,
+              filters.query,
+              filters.period,
+              filters.status,
+              filters.client,
+              filters.project,
+              filters.priority,
+            ])}
+            compact={byList}
           />
-        </button>
+          {byList && list.length > 6 && (
+            <button className="slab-link" onClick={() => setLimit(limit < list.length ? limit + 12 : 6)}>
+              {limit < list.length ? 'عرض المزيد (' + count(list.length - limit) + ')' : 'عرض أقل'}
+              <ChevronDown size={15} />
+            </button>
+          )}
+        </>
+      ) : (
+        <div className="panel task-none">
+          {active.length || filters.query ? (
+            <>
+              <Search size={22} />
+              مفيش مهام مطابقة للفلاتر.
+              <button className="text-button" onClick={clear}>
+                عرض كل المهام
+              </button>
+            </>
+          ) : (
+            <>
+              <CheckCheck size={23} /> مفيش مهام هنا حاليًا. تقدر تضيف مهمة سريعة.
+            </>
+          )}
+        </div>
       )}
-      <div className="my-foot">
-        {!adding && (
-          <button className="quick-task" onClick={() => compose(true)}>
-            <Plus size={17} />
-            مهمة سريعة
-          </button>
-        )}
-        <button disabled={busy || saving} onClick={() => more(title.trim(), revealTask)}>
-          <UserRoundPlus size={16} />
-          {teamRows ? 'إسناد مهمة' : 'مهمة بتفاصيل'}
-        </button>
-        <button className="k-board-link" onClick={all}>
-          لوحة المهام
-          <ArrowUpLeft size={15} />
-        </button>
-      </div>
     </section>
   );
 }

@@ -1,6 +1,11 @@
-import { overdue } from '@/lib/tasks';
+import { overdue, cairoTime } from '@/lib/tasks';
 import { Count } from './effects';
 import { Focus } from './focus';
+import { DashboardOptions, Leaders, WorkChart } from './dashboard-panels';
+import { blankFilters, filterTasks, panels } from '@/lib/dashboard';
+import type { Result } from '@/lib/race';
+import type { TaskScope } from './my-tasks';
+import type { LayoutControl } from './use-layout';
 import { Sections } from './sections';
 import type { Meeting } from '@/lib/operations';
 import { useEffect, useState, useId } from 'react';
@@ -234,7 +239,11 @@ function Timeline({
   activities,
   name,
   showClient,
+  brief = false,
+  personal = false,
 }: {
+  brief?: boolean;
+  personal?: boolean;
   activities: Activity[];
   name: Name;
   showClient: (s: string) => void;
@@ -271,9 +280,9 @@ function Timeline({
   const lastEvent = activities.find((a) => a.clientId && name(a.clientId) !== '—');
   const noWeek = days.every((d) => !d.events.length);
   return (
-    <section className="panel slab tempo">
+    <section className={'panel slab tempo' + (brief ? ' brief-plot' : '')}>
       <div className="slab-title">
-        <h2>نشاط الفريق</h2>
+        <h2>{personal ? 'نشاط المسؤول' : 'نشاط الفريق'}</h2>
         <span className="fine">
           أيام النشاط <b dir="ltr">{days.filter((d) => d.events.length).length} / 7</b>
         </span>
@@ -344,43 +353,50 @@ function Timeline({
           </button>
         ))}
       </div>
-      <div className="events">
-        {!current.events.length ? (
-          noWeek && lastEvent ? (
-            <button onClick={() => showClient(lastEvent.clientId)}>
-              <i />
-              آخر نشاط · {name(lastEvent.clientId)}
-              <time>{dt.format(new Date(lastEvent.createdAt))}</time>
-            </button>
+      {(!brief || expanded) && (
+        <div className="events">
+          {!current.events.length ? (
+            noWeek && lastEvent ? (
+              <button onClick={() => showClient(lastEvent.clientId)}>
+                <i />
+                آخر نشاط · {name(lastEvent.clientId)}
+                <time>{dt.format(new Date(lastEvent.createdAt))}</time>
+              </button>
+            ) : (
+              <p className="fine">لا توجد حركات مسجلة في هذا اليوم.</p>
+            )
           ) : (
-            <p className="fine">لا توجد حركات مسجلة في هذا اليوم.</p>
-          )
-        ) : (
-          current.events.slice(0, expanded ? undefined : 2).map((a) => (
-            <button
-              key={a.id}
-              disabled={!a.clientId || name(a.clientId) === '—'}
-              onClick={() => showClient(a.clientId)}
-            >
-              <i />
-              {a.message}
-              {a.clientId ? ' · ' + name(a.clientId) : ''}
-              <time>
-                {new Date(a.createdAt).toLocaleTimeString('ar-EG', {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                  timeZone: 'Africa/Cairo',
-                })}
-              </time>
+            current.events.slice(0, expanded ? undefined : 2).map((a) => (
+              <button
+                key={a.id}
+                disabled={!a.clientId || name(a.clientId) === '—'}
+                onClick={() => showClient(a.clientId)}
+              >
+                <i />
+                {a.message}
+                {a.clientId ? ' · ' + name(a.clientId) : ''}
+                <time>
+                  {new Date(a.createdAt).toLocaleTimeString('ar-EG', {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    timeZone: 'Africa/Cairo',
+                  })}
+                </time>
+              </button>
+            ))
+          )}
+          {!brief && current.events.length > 2 && (
+            <button className="more" onClick={() => expand(!expanded)}>
+              {expanded ? 'عرض أقل' : 'عرض باقي الحركات'}
             </button>
-          ))
-        )}
-        {current.events.length > 2 && (
-          <button className="more" onClick={() => expand(!expanded)}>
-            {expanded ? 'عرض أقل' : 'عرض باقي الحركات'}
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
+      {brief && (
+        <button className="event-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          {expanded ? 'إخفاء التفاصيل' : 'تفاصيل اليوم المحدد'} <ChevronLeft size={14} />
+        </button>
+      )}
       {activities.length >= 500 && <p className="fine">المصدر أحدث ٥٠٠ حركة متاحة لحسابك.</p>}
     </section>
   );
@@ -403,6 +419,10 @@ export function Overview({
   meeting,
   myTasks,
   leaderboard,
+  control,
+  wide,
+  setWide,
+  leaders,
 }: {
   rows: Row[];
   activities: Activity[];
@@ -419,22 +439,58 @@ export function Overview({
   tour: boolean;
   meetings: Meeting[];
   meeting: (id: string) => void;
-  myTasks: (team: boolean, switchTeam: (team: boolean) => void) => React.ReactNode;
+  myTasks: (scope: TaskScope) => React.ReactNode;
+  control: LayoutControl;
+  wide: boolean;
+  setWide: (v: boolean) => void;
+  leaders?: Result[];
   leaderboard: React.ReactNode;
 }) {
-  const [section, setSection] = useState(0);
-  const [team, setTeam] = useState(me.role === 'admin');
-  const today = day(),
-    of = (k: Kind) => rows.filter((r) => r.kind === k);
+  const prefs = control.value;
+  const [section, setSection] = useState(prefs.home);
+  const [ownerChoice, selectOwner] = useState('');
+  const [filters, changeFilters] = useState(blankFilters);
+  const owner = me.role === 'admin' && members.some((m) => m.email === ownerChoice) ? ownerChoice : '';
+  const taskOwner = me.role === 'admin' ? owner : me.email;
+  const today = day();
+  const of = (k: Kind) => rows.filter((r) => r.kind === k && (!owner || r.owner === owner));
+  const projects = rows.filter((r) => r.kind === 'project');
+  const own = rows.filter((r) => r.kind === 'task' && r.owner === me.email);
+  const scope = taskOwner ? rows.filter((r) => r.kind === 'task' && r.owner === taskOwner) : of('task');
+  const names = new Map(members.map((m) => [m.email, m.name]));
+  const projectNames = new Map(projects.map((r) => [r.id, r.data.title]));
+  const describe = (r: Row) =>
+    [name(r.clientId), names.get(r.owner), projectNames.get(r.data.projectId)].join(' ');
+  const chartTasks = filterTasks(scope, { ...filters, status: '' }, today, describe);
+  const filtered = filters.status
+    ? filterTasks(chartTasks, { ...blankFilters, status: filters.status }, today, describe)
+    : chartTasks;
+  const activity = owner
+    ? activities.filter((a) => a.actor?.toLowerCase() === owner.toLowerCase())
+    : activities;
+  const choose = (n: number) => {
+    setSection(n);
+    expand(false);
+  };
+  const select = (next: string) => {
+    selectOwner(next);
+    changeFilters(blankFilters);
+    expand(false);
+  };
+  const combined = section === 0;
+  const daily = section === 1;
+  const visibleTasks = combined || daily;
   const clients = of('client').filter((r) => r.data.status !== 'مؤرشف'),
     deals = of('deal'),
     opened = deals.filter((r) => !['مكتسبة', 'مفقودة'].includes(r.data.stage)),
     active = of('project').filter((r) => r.data.status !== 'مكتمل'),
-    tasks = of('task').filter((r) => r.data.status !== 'مكتملة'),
+    tasks = (combined ? chartTasks : of('task')).filter((r) => r.data.status !== 'مكتملة'),
     unpaid = of('document').filter(
       (r) => r.data.docKind === 'invoice' && r.data.status === 'صادر' && balance(r) > 0,
     );
-  const late = (r: Row) => (r.kind === 'task' ? overdue(r, today) : r.data.due && r.data.due < today);
+  const now = cairoTime();
+  const late = (r: Row) =>
+    r.kind === 'task' ? overdue(r, today, now) : r.data.due && r.data.due < today;
   const cards = [
     {
       title: 'العملاء',
@@ -482,7 +538,7 @@ export function Overview({
   };
   const agenda = [
     ...due
-      .filter((r) => r.kind !== 'task' && (team || r.owner === me.email))
+      .filter((r) => r.kind !== 'task' && (!taskOwner || r.owner === taskOwner))
       .map((r) => ({
         id: r.id,
         date: r.data.due as string,
@@ -494,7 +550,7 @@ export function Overview({
         run: () => open(r),
       })),
     ...meetings
-      .filter((m) => m.date.slice(0, 10) >= today && (team || m.guests.includes(me.email)))
+      .filter((m) => m.date.slice(0, 10) >= today && (!taskOwner || m.guests.includes(taskOwner)))
       .map((m) => ({
         id: m.id,
         date: m.date.slice(0, 10),
@@ -505,87 +561,167 @@ export function Overview({
         run: () => meeting(m.id),
       })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-  const datedTasks = of('task').filter((r) => team || r.owner === me.email);
   const people = members.filter((m) => m.active && online?.includes(m.email));
   const [more, expand] = useState(false);
+
+  const totals = (
+    <section className="report-totals" aria-label="مؤشرات العمل">
+      {cards.map(({ title, list, part, detail, icon: Icon }) => (
+        <button type="button" key={title} onClick={() => drill(title, list)}>
+          <span>
+            <Icon size={16} />
+            {title}
+          </span>
+          <strong>
+            <Count value={list.length} arabic />
+          </strong>
+          <small>
+            {part.toLocaleString('ar-EG')} {detail}
+          </small>
+        </button>
+      ))}
+    </section>
+  );
+  const dates = (
+    <section className="agenda-lite" aria-label="المواعيد والتسليمات">
+      <div className="slab-title">
+        <h2>المواعيد والتسليمات</h2>
+        <button onClick={() => go(9)}>
+          التقويم
+          <ArrowUpLeft size={15} />
+        </button>
+      </div>
+      {agenda.slice(0, more ? undefined : 3).map(({ id, date, time, type, icon: Icon, title, run }) => (
+        <button className="next-appointment" key={id} onClick={run}>
+          <Icon size={17} />
+          <span>
+            <b dir="auto">{title}</b>
+            <small>
+              {type} {time && '· ' + time}
+            </small>
+          </span>
+          <time className={date < today ? 'late' : ''}>
+            {date < today ? 'متأخر · ' : ''}
+            {date === today ? 'اليوم' : date.slice(5).split('-').reverse().join('/')}
+          </time>
+        </button>
+      ))}
+      {!agenda.length && (
+        <button className="free-agenda" onClick={() => go(9)}>
+          <CalendarDays size={21} />
+          مفيش مواعيد أو تسليمات معلّقة
+        </button>
+      )}
+      {agenda.length > 3 && (
+        <button className="more-dates" onClick={() => expand(!more)}>
+          {more ? 'عرض أقل' : 'كل المواعيد (' + agenda.length.toLocaleString('ar-EG') + ')'}
+        </button>
+      )}
+    </section>
+  );
+  const summary = (
+    <>
+      {prefs.metrics && totals}
+      {prefs.visuals && (
+        <div className="dash-charts">
+          <WorkChart
+            tasks={chartTasks}
+            filters={filters}
+            filter={(f) => {
+              changeFilters(f);
+              document
+                .getElementById('dashboard-tasks')
+                ?.scrollIntoView({
+                  block: 'start',
+                  behavior:
+                    document.documentElement.dataset.kiraCalm === 'yes' ||
+                    matchMedia('(prefers-reduced-motion:reduce)').matches
+                      ? 'instant'
+                      : 'smooth',
+                });
+            }}
+            drill={drill}
+          />
+          <Timeline
+            key={owner}
+            brief
+            personal={!!owner}
+            activities={activity}
+            name={name}
+            showClient={showClient}
+          />
+        </div>
+      )}
+    </>
+  );
   return (
     <>
       <div className="overview-nav">
-        <Sections
-          label="أقسام النظرة العامة"
-          items={['العمل اليومي', 'المؤشرات', 'المنافسة']}
-          value={section}
-          onChange={setSection}
+        <Sections label="أقسام النظرة العامة" items={panels} value={section} onChange={choose} />
+        <DashboardOptions
+          showScope={section !== 3}
+          owner={owner}
+          select={select}
+          me={me}
+          members={members}
+          tour={tour}
+          control={control}
+          choose={choose}
+          wide={wide}
+          setWide={setWide}
         />
-        <button className="live-line" onClick={() => go(5)} title="عرض الفريق">
-          <span className={'online-dot ' + (people.length ? 'here' : '')} />
-          {online ? people.length.toLocaleString('ar-EG') + ' متصل الآن' : 'حالة الفريق'}
-          <ChevronLeft size={15} />
-        </button>
       </div>
-      <div className="today-layout" hidden={section !== 0}>
-        {myTasks(team, setTeam)}
-        <div className="today-aside">
-          <Focus rows={datedTasks} team={team} all={() => go(8)} drill={drill} />
-          <section className="agenda-lite" aria-label="المواعيد والتسليمات">
-            <div className="slab-title">
-              <h2>المواعيد والتسليمات</h2>
-              <button onClick={() => go(9)}>
-                التقويم
-                <ArrowUpLeft size={15} />
-              </button>
-            </div>
-            {agenda
-              .slice(0, more ? undefined : 3)
-              .map(({ id, date, time, type, icon: Icon, title, run }) => (
-                <button className="next-appointment" key={id} onClick={run}>
-                  <Icon size={17} />
-                  <span>
-                    <b dir="auto">{title}</b>
-                    <small>
-                      {type} {time && '· ' + time}
-                    </small>
-                  </span>
-                  <time className={date < today ? 'late' : ''}>
-                    {date < today ? 'متأخر · ' : ''}
-                    {date === today ? 'اليوم' : date.slice(5).split('-').reverse().join('/')}
-                  </time>
-                </button>
-              ))}
-            {!agenda.length && (
-              <button className="free-agenda" onClick={() => go(9)}>
-                <CalendarDays size={21} />
-                مفيش مواعيد أو تسليمات معلّقة
-              </button>
+      <div className="unified" hidden={!visibleTasks}>
+        {combined && !prefs.workFirst && summary}
+        {daily && (
+          <div className="daily-pair">
+            <Focus
+              rows={scope}
+              team={!taskOwner}
+              person={owner && owner !== me.email ? names.get(owner) : undefined}
+              all={() => go(8)}
+              drill={drill}
+            />
+            {dates}
+          </div>
+        )}
+        {myTasks({
+          filters,
+          changeFilters,
+          rows: filtered,
+          own,
+          owner,
+          projects,
+          clients: rows.filter((r) => r.kind === 'client'),
+          reveal: (assigned) => select(assigned ? '' : me.email),
+        })}
+        {combined && prefs.workFirst && summary}
+        {combined && (prefs.agenda || prefs.race) && (
+          <div className="dash-bottom">
+            {prefs.agenda && dates}
+            {prefs.race && (
+              <Leaders
+                list={leaders}
+                show={() => {
+                  choose(3);
+                  window.scrollTo({ top: 0 });
+                }}
+              />
             )}
-            {agenda.length > 3 && (
-              <button className="more-dates" onClick={() => expand(!more)}>
-                {more ? 'عرض أقل' : 'كل المواعيد (' + agenda.length.toLocaleString('ar-EG') + ')'}
-              </button>
-            )}
-          </section>
-        </div>
+          </div>
+        )}
       </div>
-      {section === 1 && (
+      {section === 2 && (
         <>
-          <section className="report-totals" aria-label="مؤشرات العمل">
-            {cards.map(({ title, list, part, detail, icon: Icon }) => (
-              <button type="button" key={title} onClick={() => drill(title, list)}>
-                <span>
-                  <Icon size={16} />
-                  {title}
-                </span>
-                <strong>
-                  <Count value={list.length} arabic />
-                </strong>
-                <small>
-                  {part.toLocaleString('ar-EG')} {detail}
-                </small>
-              </button>
-            ))}
-          </section>
+          {totals}
           <div className="overview report-grid">
-            <Timeline activities={activities} name={name} showClient={showClient} />
+            <Timeline
+              key={owner}
+              personal={!!owner}
+              activities={activity}
+              name={name}
+              showClient={showClient}
+            />
             {me.role !== 'delivery' && (
               <section className="panel slab">
                 <div className="slab-title">
@@ -596,7 +732,7 @@ export function Overview({
                 </div>
                 <div className="stage-grid">
                   {byStage.map((list, i) => (
-                    <button key={i} onClick={() => go(2, stages[i])}>
+                    <button key={i} onClick={() => (owner ? drill(stages[i], list) : go(2, stages[i]))}>
                       <span>{stages[i]}</span>
                       <i>
                         <b
@@ -641,7 +777,12 @@ export function Overview({
           </div>
         </>
       )}
-      {section === 2 && leaderboard}
+      {section === 3 && leaderboard}
+      <button className="live-line dash-presence" onClick={() => go(5)} title="عرض الفريق">
+        <span className={'online-dot ' + (people.length ? 'here' : '')} />
+        {online ? people.length.toLocaleString('ar-EG') + ' متصل الآن' : 'حالة الفريق'}
+        <ChevronLeft size={15} />
+      </button>
     </>
   );
 }

@@ -213,7 +213,11 @@ export default function App() {
   if (session && mode !== 'update')
     return (
       <Suspense fallback={wait}>
-        <Workspace key={session.user.id} />
+        <Workspace
+          key={session.user.id}
+          userId={session.user.id}
+          savedLayout={session.user.user_metadata?.kira_layout}
+        />
       </Suspense>
     );
   if (tour && !session)
