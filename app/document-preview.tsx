@@ -1,4 +1,5 @@
 'use client';
+import { Remove } from './recycle';
 import { asset } from '@/lib/supabase';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Printer, Copy, Pencil, Wallet } from 'lucide-react';
@@ -42,6 +43,7 @@ export function DocumentPreview({
             </DialogDescription>
           </div>
           <div className="inline-actions">
+            <Remove row={row} icon />
             <button className="primary" onClick={() => window.print()}>
               <Printer size={16} /> طباعة / PDF
             </button>
@@ -202,7 +204,8 @@ export function DocumentPreview({
             </span>
             {payments.map((p) => (
               <p key={p.id}>
-                {p.data.date} · {money(p.data.amount, d.currency)} · {p.data.method} · {p.data.reference}
+                {p.data.date} · {money(p.data.amount, d.currency)} · {p.data.method} · {p.data.reference}{' '}
+                <Remove row={p} icon />
               </p>
             ))}
           </div>

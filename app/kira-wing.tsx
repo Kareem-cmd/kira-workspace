@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 const panels =
-  '.report-totals, .work-chart, .work-progress, .panel.slab, .dash-leaders, .agenda-lite, .league';
+  '.report-totals, .panel, .moment, .league, .dash-leaders, .agenda-lite, .k-list, .deal-card, .metric, .op-board .k-item';
 const clamp = (x: number) => Math.max(-1, Math.min(1, x));
 
 // A loose loop in the studio's red thread. Bend both tangents around the cursor.

@@ -722,6 +722,74 @@ await db.exec(operationsMigration.replace(/-- CRON-BEGIN[\s\S]*?-- CRON-END/, ''
   );
 }
 
+await db.exec('reset role');
+await db.exec(
+  await fs.readFile(
+    new URL('../supabase/migrations/20261225231141_workspace_recycle_bin.sql', import.meta.url),
+    'utf8',
+  ),
+);
+{
+  const op = async (action, extra = {}) =>
+    (await db.query('select public.kira_ops($1::jsonb) as x', [JSON.stringify({ ...extra, action })]))
+      .rows[0].x;
+  const find = async (id) => (await state()).rows.find((x) => x.id === id);
+  await as('admin');
+  assert.equal((await state()).binEnabled, true);
+  const customer = await save('client', { name: 'Recycle', status: 'محتمل' });
+  const job = { title: 'Reversible', priority: 'عادية', status: 'مفتوحة' };
+  const t = await save('task', job, customer.id);
+  const args = { kind: 'task', id: t.id, version: 1, count: 1 };
+  const group = { kind: 'client', id: customer.id, version: 1, count: 2 };
+  for (const role of ['sales', 'delivery', 'finance']) {
+    await as(role);
+    assert.equal((await state()).binEnabled, undefined);
+    for (const a of ['trash', 'bin', 'restore']) await rejects(() => op(a, args), /غير مسموح/);
+  }
+  await as('admin');
+  await rejects(() => op('trash', { ...group, count: 1 }), /عدد/);
+  assert.ok(await find(t.id));
+  await op('start', args);
+  await op('trash', args);
+  assert.ok(!(await find(t.id)));
+  assert.ok(!(await state()).archived.some((x) => x.id === t.id));
+  await rejects(() => op('restoreTask', args), /سلة/);
+  await rejects(() => save('task', job, customer.id, args), /سلة/);
+  await rejects(() => op('restore', args), /تغير/);
+  await op('trash', { ...group, count: 1 });
+  await rejects(() => op('restore', { ...args, version: 2 }), /استعد/);
+  await rejects(() => save('task', job, customer.id), /سلة/);
+  await op('restore', { ...group, version: 2 });
+  await op('restore', { ...args, version: 2 });
+  assert.equal((await find(t.id)).started, null);
+  const inv = await save('document', draft, customer.id);
+  const pay = { documentId: inv.id, amount: 1500, date: '2026-10-08', method: 'تحويل بنكي' };
+  const first = await save('payment', pay, customer.id);
+  const share = { id: customer.id, selection: [inv.id], days: 7 };
+  const { key } = await op('share', share);
+  await rejects(() => op('trash', { kind: 'document', version: 1, count: 1, id: inv.id }), /مرتبطة/);
+  const money = { kind: 'payment', version: 1, count: 1, id: first.id };
+  await op('trash', money);
+  await save('payment', pay, customer.id);
+  await rejects(() => op('restore', { ...money, version: 2 }), /إجمالي/);
+  await op('trash', { ...group, count: 4, version: 3 });
+  assert.equal((await op('bin')).find((x) => x.id === customer.id).count, 4);
+  assert.ok(!(await find(t.id)));
+  await rejects(() => op('share', share), /محذوف/);
+  await op('restore', { ...group, version: 4 });
+  assert.equal((await db.query('select public.kira_portal($1) as x', [key])).rows[0].x, null);
+  assert.equal((await find(t.id)).version, 5);
+  assert.ok(!(await find(first.id)));
+  const budget = { kind: 'finance', version: 2, id: fid };
+  await op('trash', budget);
+  assert.ok(!(await financeList()).some((x) => x.id === fid));
+  await rejects(() => financeSave(expense, { id: fid, version: 3 }), /تغير/);
+  await op('restore', { ...budget, version: 3 });
+  assert.equal((await financeList()).find((x) => x.id === fid).version, 4);
+  console.log(
+    'PASS: admin-only recycle bin, stale changes, group restore, clock stops, portal revocation, payment limits and finance.',
+  );
+}
 await db.close();
 const { financeSummary } = await import('../lib/finance.ts');
 const fr = (kind, amount, status = 'pending', currency = 'EGP', date = '2026-10-01', paidDate = '') => ({
@@ -769,6 +837,25 @@ console.log(
 {
   const { createTour } = await import('../lib/tour.ts');
   const first = createTour();
+  const demoCustomer = (await first.readWorkspace()).rows.find((x) => x.kind === 'client');
+  const group = (await first.readWorkspace()).rows.filter(
+    (x) => x.id === demoCustomer.id || x.clientId === demoCustomer.id,
+  );
+  const demoArgs = {
+    id: demoCustomer.id,
+    kind: demoCustomer.kind,
+    version: demoCustomer.version,
+    count: group.length,
+  };
+  await first.demoOp('trash', demoArgs);
+  assert.ok(!(await first.readWorkspace()).rows.some((x) => group.some((r) => r.id === x.id)));
+  assert.equal((await first.demoOp('bin', {}))[0].count, group.length);
+  await first.demoOp('restore', { ...demoArgs, version: demoArgs.version + 1 });
+  assert.equal(
+    (await first.readWorkspace()).rows.filter((x) => group.some((r) => r.id === x.id)).length,
+    group.length,
+  );
+  assert.deepEqual(await first.demoOp('bin', {}), []);
   const plain = await first.saveRecord({
     kind: 'task',
     clientId: '',

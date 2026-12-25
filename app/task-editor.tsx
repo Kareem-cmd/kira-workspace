@@ -1,3 +1,4 @@
+import { Remove } from './recycle';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -544,6 +545,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
               </p>
             )}
             <div className="form-actions">
+              {row && <Remove row={row} disabled={busy} />}
               {row && restricted && !admin && !locked && draft.status !== 'قيد المراجعة' && (
                 <button
                   className="secondary"

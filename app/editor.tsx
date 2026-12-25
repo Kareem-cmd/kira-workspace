@@ -1,4 +1,5 @@
 'use client';
+import { Remove } from './recycle';
 import { useState, useEffect } from 'react';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import {
@@ -616,6 +617,9 @@ export function Editor({
               </p>
             )}
             <div className="form-actions">
+              {edit.row && k !== 'member' && k !== 'settings' && (
+                <Remove row={edit.row} disabled={busy} />
+              )}
               <button
                 type="submit"
                 className={k === 'document' ? 'secondary' : 'primary'}

@@ -66,6 +66,7 @@ import { taskMail, updateFiles, clearSamples } from '@/lib/task-files';
 import { MyTasks } from './my-tasks';
 import { useLayout } from './use-layout';
 import { Finance } from './finance';
+import { RemovalProvider, Remove, RecycleBin } from './recycle';
 import { Sections } from './sections';
 import { ThemePicker, useThemeChoice, Overview, Status, Finder, matches, labels } from './enhancements';
 import { useWorkspace } from './use-workspace';
@@ -176,10 +177,16 @@ export default function Workspace({
   const allowed = (k: Kind) => !!me && canWrite(me.role, k);
   const studio = rows.find((r) => r.kind === 'settings');
   const tour = !!exitTour;
+  const canRemove = me?.role === 'admin' && (tour || !!data.binEnabled);
   const clockTask = tasks.find((r) => r.started);
   const act: Act = async (action, p = {}) => {
     const res = tour ? await (store as any).demoOp(action, p) : await operation(action, p);
-    if (!['thread', 'backup'].includes(action)) await load(true);
+    if (action === 'trash' && p.kind === 'task') setEdit(null);
+    if (!['thread', 'backup', 'bin'].includes(action)) {
+      const ok = await load(true);
+      if (ok === false && ['trash', 'restore'].includes(action))
+        toast.warning('تم الحفظ. حدّث الصفحة لرؤية التغييرات.');
+    }
     return res;
   };
   const shared = useMemo(() => sharedScores(data.scores, members), [data.scores, members]);
@@ -258,7 +265,7 @@ export default function Workspace({
       const animation = area.animate(
         [
           { opacity: 1, translate: '0' },
-          { opacity: 0.45, translate: '0' },
+          { opacity: 0.54, translate: display.theme === 'black' ? '6px 0' : '0' },
         ],
         { duration: 72, easing: 'ease-in', fill: 'forwards' },
       );
@@ -795,7 +802,7 @@ export default function Workspace({
       </div>
     </>
   );
-  return (
+  const workspace = (
     <div className={'studio ' + (collapsed ? 'compact' : '') + (wide && page === 0 ? ' dash-wide' : '')}>
       <Toaster position="bottom-left" richColors />
       {me && (
@@ -936,7 +943,7 @@ export default function Workspace({
                           ][page]}
                     </p>
                   </div>
-                  {page === 0 && display.theme === 'black' && <KiraWing />}
+                  {display.theme === 'black' && <KiraWing />}
                   {me &&
                     page !== 7 &&
                     !(page === 5 && section !== 0) &&
@@ -1565,11 +1572,12 @@ export default function Workspace({
                   <>
                     <Sections
                       label="أقسام الإعدادات"
-                      items={
-                        tour
-                          ? ['الخدمات', 'هوية المستندات']
-                          : ['الخدمات', 'هوية المستندات', 'النسخ والبيانات']
-                      }
+                      items={[
+                        'الخدمات',
+                        'هوية المستندات',
+                        ...(!tour ? ['النسخ والبيانات'] : []),
+                        ...(canRemove ? ['سلة المحذوفات'] : []),
+                      ]}
                       value={section}
                       onChange={switchTo}
                     />
@@ -1640,6 +1648,7 @@ export default function Workspace({
                         </div>
                       </section>
                     )}
+                    {canRemove && section === (tour ? 2 : 3) && <RecycleBin act={act} />}
                     {!tour && section === 2 && (
                       <div className="settings-grid">
                         <Copies data={data} act={act} />
@@ -1803,6 +1812,7 @@ export default function Workspace({
                         <Pencil size={16} />
                       </button>
                     )}
+                    <Remove row={selected} icon />
                   </div>
                   <Tabs defaultValue="overview" dir="rtl" className="client-tabs">
                     <TabsList variant="line">
@@ -1822,6 +1832,7 @@ export default function Workspace({
                             <div className="line-title">
                               <b>{r.data.title}</b>
                               <Badge text={r.data.channel} />
+                              <Remove row={r} icon />
                             </div>
                             <p>{r.data.body}</p>
                             <small>
@@ -1884,7 +1895,12 @@ export default function Workspace({
                                       dealId: r.id,
                                       currency: r.data.currency,
                                       items: [
-                                        { name: r.data.title, details: '', qty: 1, price: r.data.value },
+                                        {
+                                          name: r.data.title,
+                                          details: '',
+                                          qty: 1,
+                                          price: r.data.value,
+                                        },
                                       ],
                                     })
                                   }
@@ -2054,5 +2070,20 @@ export default function Workspace({
         </>
       )}
     </div>
+  );
+  return (
+    <RemovalProvider
+      act={act}
+      enabled={canRemove}
+      rows={rows}
+      closeRecord={(kind) => {
+        setEdit(null);
+        setDetail(null);
+        if (kind === 'client') setClient(null);
+        if (kind === 'document') setPreview(null);
+      }}
+    >
+      {workspace}
+    </RemovalProvider>
   );
 }

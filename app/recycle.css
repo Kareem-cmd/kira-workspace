@@ -1,0 +1,135 @@
+.remove-record.secondary {
+  color: var(--ink);
+  border-color: transparent;
+  background: transparent;
+  gap: 7px;
+}
+.remove-record.secondary.icon-button {
+  padding: 7px;
+  min-height: 34px;
+  width: 36px;
+  display: inline-flex;
+  justify-content: center;
+  vertical-align: middle;
+}
+.remove-record.secondary:is(:hover, :focus-visible) {
+  background: var(--tint);
+  border-color: currentColor;
+}
+.form-actions:has(.remove-record) {
+  flex-wrap: wrap;
+}
+.form-actions .remove-record {
+  order: 2;
+  margin-inline-start: auto;
+  margin-inline-end: 0;
+}
+.recycle-confirm[data-slot='dialog-content'] {
+  background: var(--surface);
+  color: var(--foreground);
+  border-color: var(--line);
+  width: min(92vw, 465px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  gap: 14px;
+  line-height: 1.9;
+  padding: clamp(18px, 4vw, 29px);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.recycle-confirm [data-slot='dialog-title'] {
+  font-size: 21px;
+  line-height: 1.6;
+}
+.recycle-confirm [data-slot='dialog-description'],
+.recycle-bin > p,
+.bin-row small {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.85;
+}
+.recycle-confirm strong {
+  color: var(--foreground);
+}
+.recycle-confirm .inline-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding-top: 6px;
+}
+.recycle-confirm .primary.confirm-remove {
+  background: #bd1526;
+  color: white;
+  border-color: transparent;
+}
+.recycle-confirm .primary.confirm-remove:hover {
+  background: #991121;
+}
+.remove-impact {
+  background: var(--tint);
+  padding: 12px 15px;
+  border-inline-start: 2px solid var(--ink);
+}
+.remove-impact div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.recycle-bin.panel {
+  padding: clamp(16px, 2vw, 26px);
+}
+.recycle-bin.panel .panel-title {
+  padding: 0 0 12px;
+  border: 0;
+}
+.bin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.bin-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bin-row button {
+  flex: none;
+}
+.bin-row small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+}
+.bin-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  width: min(100%, 390px);
+  margin: 19px 0;
+  color: var(--text-muted);
+}
+.bin-search input {
+  min-width: 0;
+  background: none;
+  color: var(--foreground);
+  flex: 1;
+  border: 0;
+  outline: none;
+}
+.bin-search:focus-within {
+  border-color: var(--ink);
+}
+.bin-empty {
+  text-align: center;
+  padding: 46px 0;
+}
+@media print {
+  .remove-record.secondary {
+    display: none !important;
+  }
+}

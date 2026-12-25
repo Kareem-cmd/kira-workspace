@@ -22,9 +22,6 @@
   --caution: #f4be71;
   --raise: 0 12px 35px #0006;
 }
-[data-kira-theme='black'] .studio .rail:not(.drawer) {
-  background: #080808;
-}
 [data-kira-theme='black'] .rail-logo img {
   width: 81px;
 }
@@ -167,15 +164,26 @@
 }
 
 /* The panels share a dark underlay. Only the surface under the mouse catches the light. */
-[data-kira-theme='black'] .work-area[data-view='0'] {
+[data-kira-theme='black'] .work-area[data-view] {
   background:
     radial-gradient(ellipse 40% 290px at 80% 396px, #930a1b30, transparent),
     radial-gradient(ellipse 26% 200px at 5% 625px, #afa7b511, transparent);
 }
 [data-kira-theme='black']
   .studio
-  .work-area[data-view='0']
-  :is(.report-totals, .panel.slab, .moment, .league, .dash-leaders, .agenda-lite) {
+  .work-area[data-view]
+  :is(
+    .report-totals,
+    .panel,
+    .moment,
+    .league,
+    .dash-leaders,
+    .agenda-lite,
+    .k-list,
+    .deal-card,
+    .metric,
+    .op-board .k-item
+  ) {
   --glint: transparent;
   background:
     radial-gradient(
@@ -190,10 +198,9 @@
     inset 0 1px #ffffff0a,
     inset 0 -1px #0003,
     0 8px 24px #0002;
-  -webkit-backdrop-filter: blur(16px) saturate(122%);
-  backdrop-filter: blur(16px) saturate(122%);
+  /* A single reflection layer also works on long lists without a blur per row. */
 }
-[data-kira-theme='black'] .studio .work-area[data-view='0'] .moment {
+[data-kira-theme='black'] .studio .work-area[data-view] .moment {
   --deep: #100808;
   --sun: #ff9695;
   --pane: radial-gradient(ellipse at 91% 24%, #80131cb5, #410b10b5 45%, #1d090bc7 91%);
@@ -203,25 +210,131 @@
 [data-kira-theme='black'] .studio .work-progress:before {
   display: none;
 }
-/* Static reflections on dense boards keep scrolling and drag-and-drop light. */
+[data-kira-theme='black'] .work-area:not([data-view='0']) {
+  background:
+    radial-gradient(ellipse 53% 360px at 76% 236px, #97101e26, transparent),
+    radial-gradient(ellipse 36% 320px at 18% 325px, #fff1, transparent);
+}
+[data-kira-theme='black'] .work-area:not([data-view='0']) .heading .kira-plume {
+  opacity: 0.78;
+}
 [data-kira-theme='black']
   .studio
-  :is(.deal-card, .project-card, .op-board .k-item, .metric, .k-list.compact) {
-  background-image: linear-gradient(145deg, #ffffff0a, #ffffff01 50%, transparent);
-  box-shadow: inset 0 1px #ffffff09;
+  .work-area[data-view]
+  :is(.deal-card, .op-board .k-item, .project-card, .metric, .k-list) {
+  --pane: #111111bd;
+  border-color: #ffffff1c;
+  box-shadow: inset 0 1px #ffffff0b;
+}
+[data-kira-theme='black'] .studio :is(.kanban-column:not(.drop-active), .k-column) {
+  background: linear-gradient(160deg, #ffffff06, transparent 265px), #0c0c0c94;
+}
+[data-kira-theme='black'] .studio .work-area .op-days > button:not([aria-pressed='true']):not(:hover) {
+  background: #0c0c0ca3;
+}
+[data-kira-theme='black']
+  .studio
+  .work-area[data-view]
+  :is(.deal-card, .op-board .k-item):is(:focus-within, .dragging),
+[data-kira-theme='black'] .studio .work-area[data-view] .metric:focus-visible {
+  border-color: var(--ink);
+}
+[data-kira-theme='black']
+  :is([data-slot='dialog-content'], [data-slot='sheet-content']):not(.document-paper) {
+  background: linear-gradient(137deg, #ffffff0e, transparent 260px), #101010f5;
+  border: 1px solid #ffffff24;
+  box-shadow:
+    inset 0 1px #ffffff0d,
+    0 18px 72px #0008;
+}
+[data-kira-theme='black'] .studio .rail:not(.drawer) {
+  background: linear-gradient(187deg, #ffffff09, transparent 240px), #090909e6;
+}
+@media (min-width: 870px) {
+  [data-kira-theme='black']
+    .studio
+    .work-area[data-view]
+    :is(.report-totals, .moment, .agenda-lite, .dash-leaders),
+  [data-kira-theme='black'] :is(.editor, .client-sheet, .recycle-confirm)[data-state='open'] {
+    -webkit-backdrop-filter: blur(12px) saturate(117%);
+    backdrop-filter: blur(12px) saturate(117%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-kira-theme='black']:not([data-kira-calm='yes']) .studio .work-area[data-view] {
+    animation: kira-black-in 0.235s cubic-bezier(0.2, 0.72, 0.24, 1);
+  }
+  [data-kira-theme='black']:not([data-kira-calm='yes'])
+    .studio
+    .section-nav
+    button[aria-pressed='true']
+    svg,
+  [data-kira-theme='black']:not([data-kira-calm='yes'])
+    .client-sheet
+    [data-slot='tabs-content'][data-state='active'],
+  [data-kira-theme='black']:not([data-kira-calm='yes']) .studio .rail nav button[aria-current] svg {
+    animation: kira-black-in 0.19s ease-out;
+  }
+  [data-kira-theme='black']:not([data-kira-calm='yes']) .studio .rail nav button svg {
+    transition: translate 0.18s ease-out;
+  }
+  [data-kira-theme='black']:not([data-kira-calm='yes']) .studio .rail nav button:hover svg {
+    translate: -3px 0;
+  }
+}
+@keyframes kira-black-in {
+  from {
+    opacity: 0.45;
+    transform: translate3d(-9px, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 560px) {
+  [data-kira-theme='black'] .work-area:not([data-view='0']) .heading .kira-plume {
+    opacity: 0.33;
+  }
+  [data-kira-theme='black'] .studio .desk-top {
+    backdrop-filter: none;
+    background: #080808fb;
+  }
 }
 @media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
   [data-kira-theme='black']:not([data-kira-calm='yes'])
-    .work-area[data-view='0']
-    :is(.report-totals, .panel.slab, .moment, .league, .dash-leaders, .agenda-lite) {
+    .work-area[data-view]
+    :is(
+      .report-totals,
+      .panel,
+      .moment,
+      .league,
+      .dash-leaders,
+      .agenda-lite,
+      .k-list,
+      .deal-card,
+      .metric,
+      .op-board .k-item
+    ) {
     transition:
       border-color 0.24s,
       box-shadow 0.24s;
   }
   [data-kira-theme='black']:not([data-kira-calm='yes'])
     .studio
-    .work-area[data-view='0']
-    :is(.report-totals, .panel.slab, .moment, .league, .dash-leaders, .agenda-lite):hover {
+    .work-area[data-view]
+    :is(
+      .report-totals,
+      .panel,
+      .moment,
+      .league,
+      .dash-leaders,
+      .agenda-lite,
+      .k-list,
+      .deal-card,
+      .metric,
+      .op-board .k-item
+    ):hover {
     --glint: #ffffff10;
     border-color: #ffffff45;
     box-shadow:
@@ -237,9 +350,22 @@
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   [data-kira-theme='black']
+    :is([data-slot='dialog-content'], [data-slot='sheet-content'])[data-state='open'],
+  [data-kira-theme='black']
     .studio
-    .work-area[data-view='0']
-    :is(.report-totals, .panel.slab, .moment, .league, .dash-leaders, .agenda-lite) {
+    .work-area[data-view]
+    :is(
+      .report-totals,
+      .panel,
+      .moment,
+      .league,
+      .dash-leaders,
+      .agenda-lite,
+      .k-list,
+      .deal-card,
+      .metric,
+      .op-board .k-item
+    ) {
     background: var(--surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

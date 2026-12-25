@@ -31,6 +31,7 @@ export type Entry = {
 export type WorkTime = { person: string; start: string; stop: string | null };
 export type Thread = { events: Entry[]; time: WorkTime[] };
 export type Extras = {
+  binEnabled?: boolean;
   inbox?: Notice[];
   meetings?: Meeting[];
   shares?: Share[];

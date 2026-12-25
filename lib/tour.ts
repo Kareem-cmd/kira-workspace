@@ -20,6 +20,22 @@ export function createTour() {
     activities: Activity[] = [],
     entries: FinanceRow[] = [];
   const events: any[] = [];
+  const hidden = new Set<string>();
+  const batches = new Map<
+    string,
+    {
+      id: string;
+      kind: string;
+      version: number;
+      title: string;
+      saved: string;
+      count: number;
+      items: (Row | FinanceRow)[];
+    }
+  >();
+  const refs = (r: Row) =>
+    [r.clientId, r.data.dealId, r.data.projectId, r.data.sourceId, r.data.documentId].filter(Boolean);
+  const visible = (r: { id: string }) => !hidden.has(r.id);
   const sessions: any[] = [];
   const inbox: any[] = [];
   let meetings: any[] = [];
@@ -210,10 +226,72 @@ export function createTour() {
     }),
   );
   return {
-    readWorkspace: async () => structuredClone({ rows, members, me, activities, inbox, meetings }),
+    readWorkspace: async () =>
+      structuredClone({
+        rows: rows.filter(visible),
+        members,
+        me,
+        activities: activities.filter((x) => !hidden.has(x.clientId)),
+        inbox: inbox.filter((x) => !hidden.has(x.task)),
+        meetings,
+      }),
     async demoOp(action: string, p: any) {
       const id = p.id;
       const item = rows.find((x) => x.id === id);
+      if (action === 'bin') return [...batches.values()].reverse().map(({ items, ...entry }) => entry);
+      if (action === 'trash' || action === 'restore') {
+        const row = item ?? entries.find((x) => x.id === id);
+        if (
+          !row ||
+          p.version !== row.version ||
+          p.kind !== ('kind' in row ? row.kind : 'finance') ||
+          p.kind === 'settings'
+        )
+          throw Error('السجل تغير.');
+        if (action === 'trash') {
+          if (!visible(row)) throw Error('السجل في السلة بالفعل.');
+          if (p.kind !== 'client' && rows.some((r) => visible(r) && refs(r).includes(id)))
+            throw Error('فيه سجلات مرتبطة. انقلها أو احذفها الأول.');
+          const items = [
+            row,
+            ...(p.kind === 'client' ? rows.filter((r) => visible(r) && r.clientId === id) : []),
+          ];
+          if (items.length !== p.count) throw Error('عدد السجلات تغير.');
+          items.forEach((r) => {
+            if ('kind' in r && r.started) stop(r);
+            r.version++;
+            hidden.add(r.id);
+          });
+          batches.set(id, {
+            id,
+            version: row.version,
+            kind: p.kind,
+            title: row.data.title || row.data.name || row.data.date,
+            count: items.length,
+            saved: stamp(),
+            items,
+          });
+        } else {
+          const batch = batches.get(id);
+          if (!batch || (item && refs(item).some((x) => hidden.has(x))))
+            throw Error('استعد العميل أو السجل المرتبط الأول.');
+          if (item?.kind === 'payment') {
+            const inv = rows.find((r) => r.id === item.data.documentId);
+            const sum = rows
+              .filter((r) => visible(r) && r.data.documentId === item.data.documentId)
+              .reduce((s, r) => s + r.data.amount, 0);
+            if (!inv || sum + item.data.amount > totals(inv.data).total)
+              throw Error('استعادة الدفعة هتتجاوز إجمالي الفاتورة.');
+          }
+          batch.items.forEach((r) => {
+            r.version++;
+            hidden.delete(r.id);
+          });
+          batches.delete(id);
+        }
+        return { id, version: row.version };
+      }
+      if (hidden.has(id)) throw Error('السجل في سلة المحذوفات.');
       if (action === 'read') {
         inbox.filter((n) => !id || n.id === id).forEach((n) => (n.seen = true));
         return {};
@@ -255,6 +333,7 @@ export function createTour() {
     },
     heartbeat: async () => [me.email, members[2].email, members[3].email],
     async saveRecord(p: any) {
+      if (hidden.has(p.id) || hidden.has(p.clientId)) throw Error('السجل في سلة المحذوفات.');
       if (!p.kind || p.action) throw Error('إدارة الأعضاء متاحة في الحساب الفعلي فقط.');
       const kind: Row['kind'] = p.kind;
       if (!['client', 'settings', 'service', 'task'].includes(kind) && !p.clientId)
@@ -285,7 +364,7 @@ export function createTour() {
           !inv ||
           data.amount +
             rows
-              .filter((r) => r.data.documentId === data.documentId)
+              .filter((r) => visible(r) && r.data.documentId === data.documentId)
               .reduce((s, r) => s + r.data.amount, 0) >
             totals(inv.data).total
         )
@@ -338,7 +417,8 @@ export function createTour() {
       return { id };
     },
     async financeRequest(name: string, p?: any) {
-      if (name === 'kira_finance_list') return { data: structuredClone(entries), error: null };
+      if (name === 'kira_finance_list')
+        return { data: structuredClone(entries.filter(visible)), error: null };
       if (
         !p.data.title ||
         p.data.amount <= 0 ||

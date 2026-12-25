@@ -1,3 +1,4 @@
+import { Remove } from './recycle';
 import { Sections } from './sections';
 import { Count, cue } from './effects';
 import { useEffect, useRef, useState } from 'react';
@@ -412,6 +413,16 @@ export function Finance({
                   </p>
                 )}
                 <div className="form-actions">
+                  {editing && (
+                    <Remove
+                      row={editing}
+                      disabled={saving}
+                      after={() => {
+                        setEditing(undefined);
+                        void load();
+                      }}
+                    />
+                  )}
                   <button className="primary" disabled={saving}>
                     {saving ? 'جارٍ الحفظ…' : 'حفظ'}
                   </button>
