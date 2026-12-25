@@ -365,7 +365,7 @@ export default function Workspace({
         description: failed.join('، '),
         duration: 12000,
       });
-    if (notified === 'sent') toast.success('اتسندت المهمة واتبعث إشعار بالبريد');
+    if (notified === 'sent') toast.success('اتسندت المهمة وقبِل خادم البريد الإشعار');
     else if (notified) toast.warning('اتسندت المهمة. تابع حالة الإشعار من لوحة المهام.');
     if (refreshed === false) {
       toast.warning('تم الحفظ، لكن العرض لم يتحدّث بعد. لا تكرّر العملية.');

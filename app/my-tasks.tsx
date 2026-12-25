@@ -10,7 +10,7 @@ type Props = {
   all: () => void;
   renderList: (rows: Row[]) => ReactNode;
   create: (title: string) => Promise<void>;
-  more: (title: string, onSaved: () => void) => void;
+  more: (title: string, onSaved: (assigned?: boolean) => void) => void;
   busy: boolean;
 };
 
@@ -29,7 +29,8 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
   const late = pending.filter((r) => overdue(r, today)).length;
   const list = completed ? done : pending;
   const count = (n: number) => n.toLocaleString('ar-EG');
-  function revealTask() {
+  function revealTask(assigned = false) {
+    chooseTeam(assigned && !!teamRows);
     setTitle('');
     setError('');
     showCompleted(false);

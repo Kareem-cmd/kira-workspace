@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   FileDown,
+  Link2,
   Paperclip,
   Trash2,
   Upload,
@@ -51,6 +52,19 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
     ...row?.data,
     ...edit.data,
   }));
+  const [manualLink, showLink] = useState('');
+  const copyLink = async () => {
+    if (!row || tour) return;
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('task', row.id);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      showLink('');
+      toast.success('اتنسخ رابط المهمة. فتحه محتاج حساب له صلاحية.');
+    } catch {
+      showLink(url.href);
+    }
+  };
   const [owner, setOwner] = useState(row?.owner || me.email);
   const [cid, setCid] = useState(row?.clientId || edit.clientId || '');
   const [busy, setBusy] = useState(false),
@@ -130,7 +144,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
         added,
         removed,
       });
-      edit.onSaved?.();
+      edit.onSaved?.(owner !== me.email);
       close();
     } catch (e: any) {
       setError(e.message);
@@ -160,6 +174,12 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
               ? 'مرتبطة بالعميل ' + (linked?.data.name || '')
               : 'بدون عميل · يراها المسؤول والمدير فقط'}
           </DialogDescription>
+          {!!row && !tour && (
+            <button type="button" className="k-copy-link" onClick={copyLink}>
+              <Link2 size={15} />
+              نسخ رابط المهمة
+            </button>
+          )}
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -169,6 +189,17 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
         >
           <fieldset disabled={busy}>
             <div className="form-grid">
+              {manualLink && (
+                <Field label="انسخ رابط المهمة" wide>
+                  <input
+                    dir="ltr"
+                    aria-label="رابط المهمة"
+                    readOnly
+                    onFocus={(e) => e.target.select()}
+                    value={manualLink}
+                  />
+                </Field>
+              )}
               <Field label="عنوان المهمة *" wide>
                 <input
                   className="k-title-input"
@@ -270,7 +301,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save }: Props
                 <div className="wide k-mail-note">
                   <Mail size={16} />
                   <span>
-                    {tour ? 'معاينة فقط، لن يتم الإرسال.' : 'هنبعت إشعار ورابط المهمة إلى '}
+                    {tour ? 'معاينة فقط، لن يتم الإرسال. ' : 'هنبعت إشعار ورابط المهمة إلى '}
                     <bdi>{owner}</bdi>
                     {cid && ' · الإسناد يتيح الوصول للعميل حسب دور العضو.'}
                   </span>

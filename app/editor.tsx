@@ -70,7 +70,7 @@ export type Edit = {
   row?: any;
   clientId?: string;
   data?: any;
-  onSaved?: () => void;
+  onSaved?: (assigned?: boolean) => void;
 };
 const defaults: any = {
   client: {

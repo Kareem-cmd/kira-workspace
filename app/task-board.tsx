@@ -36,7 +36,7 @@ function MailStatus({ mail }: { mail: Row['mail'] }) {
       <Icon size={13} />
       {
         {
-          sent: 'أُرسل الإشعار',
+          sent: 'قبِل خادم البريد الإشعار',
           failed: 'تعذّر الإرسال',
           retry: 'بانتظار تأكيد الإرسال',
           pending: 'بانتظار الإرسال',
