@@ -140,7 +140,7 @@ export function TaskRows({
                 {ownerName(r.owner)}
               </span>
               {r.clientId && <span>{clientName(r.clientId)}</span>}
-              {!!steps.length && (
+              {!compact && !!steps.length && (
                 <span>
                   <ListChecks size={14} />
                   <bdi>
@@ -148,25 +148,25 @@ export function TaskRows({
                   </bdi>
                 </span>
               )}
-              {!!r.fileCount && (
+              {!compact && !!r.fileCount && (
                 <span>
                   <Paperclip size={12} />
                   {r.fileCount}
                 </span>
               )}
-              {!!r.comments && (
+              {!compact && !!r.comments && (
                 <span>
                   <MessageSquareText size={13} />
                   {r.comments}
                 </span>
               )}
-              {!!(r.started || r.seconds) && (
+              {!!(r.started || (!compact && r.seconds)) && (
                 <span>
                   <Timer size={14} />
                   <TimeLabel row={r} />
                 </span>
               )}
-              <MailStatus mail={r.mail} />
+              {(!compact || r.mail !== 'sent') && <MailStatus mail={r.mail} />}
             </span>
           </button>
           {board && allowed && !stage && !(moderated && done) && (
@@ -253,18 +253,30 @@ export function TaskRows({
   );
 }
 export function TasksView(props: Props) {
-  const [board, setBoard] = useState(true);
+  const [board, setBoard] = useState(() => {
+    try {
+      return localStorage.getItem('kira-task-view') === 'board';
+    } catch {
+      return false;
+    }
+  });
+  function view(on: boolean) {
+    setBoard(on);
+    try {
+      localStorage.setItem('kira-task-view', on ? 'board' : 'list');
+    } catch {}
+  }
   return (
     <div className="k-views">
       <div className="k-switch">
         <h2>
-          المهام <small>{props.list.length}</small>
+          عدد المهام <small>{props.list.length.toLocaleString('ar-EG')}</small>
         </h2>
         <div className="segment" role="group" aria-label="عرض المهام">
-          <button aria-pressed={board} onClick={() => setBoard(true)}>
+          <button aria-pressed={board} onClick={() => view(true)}>
             <Columns3 size={15} /> لوحة
           </button>
-          <button aria-pressed={!board} onClick={() => setBoard(false)}>
+          <button aria-pressed={!board} onClick={() => view(false)}>
             <List size={16} /> قائمة
           </button>
         </div>

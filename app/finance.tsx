@@ -1,3 +1,4 @@
+import { Sections } from './sections';
 import { Count, cue } from './effects';
 import { useEffect, useRef, useState } from 'react';
 import { problem, type Store } from '@/lib/supabase';
@@ -44,6 +45,7 @@ export function Finance({
     [month, setMonth] = useState(day().slice(0, 7)),
     [currency, setCurrency] = useState('EGP'),
     [tab, setTab] = useState('all'),
+    [section, setSection] = useState(0),
     [editing, setEditing] = useState<FinanceRow | null | undefined>(),
     [d, setD] = useState(blank()),
     [saving, setSaving] = useState(false),
@@ -94,7 +96,7 @@ export function Finance({
             ...blank(),
             currency,
             date: month && !day().startsWith(month) ? month + '-01' : day(),
-            kind: labels[tab] ? tab : 'expense',
+            kind: section === 1 && labels[tab] ? tab : 'expense',
           },
     );
     setFormError('');
@@ -143,6 +145,12 @@ export function Finance({
   );
   return (
     <>
+      <Sections
+        label="أقسام المالية"
+        value={section}
+        onChange={setSection}
+        items={['الملخّص', 'سجل الحركات', 'مستحقات العملاء']}
+      />
       <div className="toolbar">
         <div className="toolbar-controls">
           <label>
@@ -171,7 +179,7 @@ export function Finance({
           </button>
         </div>
         <button className="primary" disabled={loading || !!error} onClick={() => edit()}>
-          + إضافة حركة / أصل / راتب
+          + إضافة حركة
         </button>
       </div>
       {error && (
@@ -183,151 +191,163 @@ export function Finance({
         <p>جارٍ تحميل المالية…</p>
       ) : (
         <>
-          <div className="metrics">
-            {[
-              ['إيراد الفترة قبل ضريبة الفواتير', s.revenue],
-              ['المصروفات والمرتبات المستحقة', s.expenses],
-              ['نتيجة تشغيلية تقديرية', s.profit],
-              ['صافي حركة النقد', s.cash],
-            ].map(([label, value]) => (
-              <div className="metric" key={String(label)}>
-                <span>{label}</span>
-                <strong className="money-metric">
-                  <Count value={Number(value)} currency={currency} />
-                </strong>
-              </div>
-            ))}
-          </div>
-          <div className="finance-note">
-            النتيجة التشغيلية = صافي الفواتير الصادرة + الإيرادات الأخرى − المصاريف والمرتبات، حسب تاريخ
-            العملية. لا تشمل إهلاك الأصول أو تسويات الضرائب. صافي حركة النقد حسب تاريخ السداد ويشمل شراء
-            الأصول؛ ليس رصيد البنك. لا تُكرر فاتورة أو دفعة عميل كإيراد يدوي.
-          </div>
-          <div className="insights-grid">
-            <section className="panel padded">
-              <h2>الداخل والخارج خلال الفترة</h2>
-              <div className="cash-bars">
+          {section === 0 ? (
+            <>
+              <div className="metrics">
                 {[
-                  ['نقد داخل', s.incoming],
-                  ['نقد خارج', s.outgoing],
-                ].map(([label, v]) => (
-                  <div key={String(label)}>
-                    <span>
-                      {label} · {money(Number(v), currency)}
-                    </span>
-                    <div>
-                      <i
-                        style={{
-                          width: `${Math.max(s.incoming, s.outgoing) ? (Number(v) / Math.max(s.incoming, s.outgoing)) * 100 : 0}%`,
-                        }}
-                      />
-                    </div>
+                  ['إيراد الفترة قبل ضريبة الفواتير', s.revenue],
+                  ['المصروفات والمرتبات المستحقة', s.expenses],
+                  ['نتيجة تشغيلية تقديرية', s.profit],
+                  ['صافي حركة النقد', s.cash],
+                ].map(([label, value]) => (
+                  <div className="metric" key={String(label)}>
+                    <span>{label}</span>
+                    <strong className="money-metric">
+                      <Count value={Number(value)} currency={currency} />
+                    </strong>
                   </div>
                 ))}
               </div>
-            </section>
-            <section className="panel padded">
-              <h2>أرصدة كل الفترات · {currency}</h2>
-              <p>
-                مستحق لك: <b>{money(s.receivables, currency)}</b>
-              </p>
-              <p>
-                التزامات غير مدفوعة: <b>{money(s.payables, currency)}</b>
-              </p>
-              <p>
-                الأصول بتكلفة الشراء: <b>{money(s.assets, currency)}</b>
-              </p>
-            </section>
-          </div>
-          <div className="toolbar-controls finance-tabs">
-            {[
-              ['all', 'كل الحركات'],
-              ...Object.entries(labels),
-              ['invoices', 'فواتير ومستحقات العملاء'],
-            ].map(([k, label]) => (
-              <button className={tab === k ? 'primary' : 'secondary'} key={k} onClick={() => setTab(k)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <section className="panel finance-table">
-            <table>
-              <thead>
-                <tr>
-                  <th>البيان</th>
-                  <th>النوع</th>
-                  <th>التاريخ</th>
-                  <th>المبلغ</th>
-                  <th>الحالة / المتبقي</th>
-                  <th>الإجراء</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tab === 'invoices'
-                  ? invoices.map((r) => (
-                      <tr key={r.id}>
-                        <td>
-                          {r.data.title}
-                          <small>{r.data.number}</small>
-                        </td>
-                        <td>فاتورة</td>
-                        <td>{r.data.date}</td>
-                        <td>{money(totals(r.data).total, currency)}</td>
-                        <td>
-                          {money(
-                            Math.max(
-                              0,
-                              totals(r.data).total -
-                                s.payments
-                                  .filter((p) => p.data.documentId === r.id)
-                                  .reduce((n, p) => n + p.data.amount, 0),
-                            ),
-                            currency,
-                          )}
-                        </td>
-                        <td>
-                          <button className="text-button" onClick={() => onDocument(r)}>
-                            فتح / تسجيل دفعة
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  : filtered.map((r) => (
-                      <tr key={r.id}>
-                        <td>
-                          {r.data.title}
-                          <small>{r.data.employee || r.data.category}</small>
-                        </td>
-                        <td>{labels[r.data.kind]}</td>
-                        <td>{r.data.date}</td>
-                        <td>{money(r.data.amount, currency)}</td>
-                        <td>
-                          {r.data.status === 'paid'
-                            ? 'مسدد'
-                            : r.data.status === 'void'
-                              ? 'ملغى'
-                              : 'مستحق'}{' '}
-                          {r.data.due && <small>الاستحقاق: {r.data.due}</small>}
-                        </td>
-                        <td>
-                          <button className="text-button" onClick={() => edit(r)}>
-                            تعديل
-                          </button>
-                        </td>
-                      </tr>
+              <details className="finance-note">
+                <summary>إزاي بتتحسب الأرقام؟</summary>
+                النتيجة التشغيلية = صافي الفواتير الصادرة + الإيرادات الأخرى − المصاريف والمرتبات، حسب
+                تاريخ العملية. لا تشمل إهلاك الأصول أو تسويات الضرائب. صافي حركة النقد حسب تاريخ السداد
+                ويشمل شراء الأصول؛ ليس رصيد البنك. لا تُكرر فاتورة أو دفعة عميل كإيراد يدوي.
+              </details>
+              <div className="insights-grid">
+                <section className="panel padded">
+                  <h2>الداخل والخارج خلال الفترة</h2>
+                  <div className="cash-bars">
+                    {[
+                      ['نقد داخل', s.incoming],
+                      ['نقد خارج', s.outgoing],
+                    ].map(([label, v]) => (
+                      <div key={String(label)}>
+                        <span>
+                          {label} · {money(Number(v), currency)}
+                        </span>
+                        <div>
+                          <i
+                            style={{
+                              width: `${Math.max(s.incoming, s.outgoing) ? (Number(v) / Math.max(s.incoming, s.outgoing)) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
                     ))}
-              </tbody>
-            </table>
-            {(tab === 'invoices' ? !invoices.length : !filtered.length) && (
-              <p className="padded muted">
-                لا توجد سجلات لهذه الفترة والعملة. أضف أول حركة لبدء التقرير.
-              </p>
-            )}
-          </section>
-          <p className="section-note">
-            المرتبات تُسجَّل لكل موظف وكل شهر كحركة مستقلة قابلة للتعديل، ولا تتكرر تلقائيًا. لإلغاء حركة
-            اختر «ملغى» فتُستبعد من الحسابات مع الاحتفاظ بها.
-          </p>
+                  </div>
+                </section>
+                <section className="panel padded">
+                  <h2>أرصدة كل الفترات · {currency}</h2>
+                  <p>
+                    مستحق لك: <b>{money(s.receivables, currency)}</b>
+                  </p>
+                  <p>
+                    التزامات غير مدفوعة: <b>{money(s.payables, currency)}</b>
+                  </p>
+                  <p>
+                    الأصول بتكلفة الشراء: <b>{money(s.assets, currency)}</b>
+                  </p>
+                </section>
+              </div>
+            </>
+          ) : (
+            <>
+              {section === 1 && (
+                <div className="toolbar-controls finance-tabs">
+                  {[['all', 'كل الحركات'], ...Object.entries(labels)].map(([k, label]) => (
+                    <button
+                      className={tab === k ? 'primary' : 'secondary'}
+                      key={k}
+                      onClick={() => setTab(k)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <section className="panel finance-table">
+                <table className="records">
+                  <thead>
+                    <tr>
+                      <th>البيان</th>
+                      <th>النوع</th>
+                      <th>التاريخ</th>
+                      <th>المبلغ</th>
+                      <th>الحالة / المتبقي</th>
+                      <th>الإجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {section === 2
+                      ? invoices.map((r) => (
+                          <tr key={r.id}>
+                            <td data-label="البيان">
+                              {r.data.title}
+                              <small>{r.data.number}</small>
+                            </td>
+                            <td data-label="النوع">فاتورة</td>
+                            <td data-label="التاريخ">{r.data.date}</td>
+                            <td data-label="المبلغ">{money(totals(r.data).total, currency)}</td>
+                            <td data-label="الحالة / المتبقي">
+                              {money(
+                                Math.max(
+                                  0,
+                                  totals(r.data).total -
+                                    s.payments
+                                      .filter((p) => p.data.documentId === r.id)
+                                      .reduce((n, p) => n + p.data.amount, 0),
+                                ),
+                                currency,
+                              )}
+                            </td>
+                            <td className="record-action">
+                              <button className="text-button" onClick={() => onDocument(r)}>
+                                فتح / تسجيل دفعة
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      : filtered.map((r) => (
+                          <tr key={r.id}>
+                            <td data-label="البيان">
+                              {r.data.title}
+                              <small>{r.data.employee || r.data.category}</small>
+                            </td>
+                            <td data-label="النوع">{labels[r.data.kind]}</td>
+                            <td data-label="التاريخ">{r.data.date}</td>
+                            <td data-label="المبلغ">{money(r.data.amount, currency)}</td>
+                            <td data-label="الحالة / المتبقي">
+                              {r.data.status === 'paid'
+                                ? 'مسدد'
+                                : r.data.status === 'void'
+                                  ? 'ملغى'
+                                  : 'مستحق'}{' '}
+                              {r.data.due && <small>الاستحقاق: {r.data.due}</small>}
+                            </td>
+                            <td className="record-action">
+                              <button className="text-button" onClick={() => edit(r)}>
+                                تعديل
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                  </tbody>
+                </table>
+                {(section === 2 ? !invoices.length : !filtered.length) && (
+                  <p className="padded muted">
+                    لا توجد سجلات لهذه الفترة والعملة. أضف أول حركة لبدء التقرير.
+                  </p>
+                )}
+              </section>
+              {section === 1 && (
+                <p className="section-note">
+                  المرتبات تُسجَّل لكل موظف وكل شهر كحركة مستقلة قابلة للتعديل، ولا تتكرر تلقائيًا.
+                  لإلغاء حركة اختر «ملغى» فتُستبعد من الحسابات مع الاحتفاظ بها.
+                </p>
+              )}
+            </>
+          )}
         </>
       )}
       {editing !== undefined && (
@@ -336,7 +356,7 @@ export function Finance({
             <DialogHeader>
               <DialogTitle>{editing ? 'تعديل الحركة' : 'إضافة حركة مالية'}</DialogTitle>
               <DialogDescription>
-                سجل المبالغ الفعلية. بيانات هذه الصفحة للمدير والحسابات فقط.
+                بيانات المدير والحسابات فقط. ما تسجّلش الفاتورة أو دفعة عميل تاني كإيراد يدوي.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={save}>

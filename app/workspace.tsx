@@ -11,7 +11,15 @@ import { Publish } from './portal';
 import { Inbox, Copies, TimeLabel } from './work-log';
 import { operation, type Act } from '@/lib/operations';
 import { needsApproval, taskStages } from '@/lib/tasks';
-import { Menu, CalendarDays, Timer, ClipboardCheck, PanelRightClose, X } from 'lucide-react';
+import {
+  SlidersHorizontal,
+  Menu,
+  CalendarDays,
+  Timer,
+  ClipboardCheck,
+  PanelRightClose,
+  X,
+} from 'lucide-react';
 import {
   LayoutDashboard,
   Users,
@@ -55,7 +63,8 @@ import { canManageTask, overdue, compareTasks, taskLink } from '@/lib/tasks';
 import { taskMail, updateFiles, clearSamples } from '@/lib/task-files';
 import { MyTasks } from './my-tasks';
 import { Finance } from './finance';
-import { ThemePicker, Overview, Status, Finder, matches, labels } from './enhancements';
+import { Sections } from './sections';
+import { ThemePicker, useThemeChoice, Overview, Status, Finder, matches, labels } from './enhancements';
 import { useWorkspace } from './use-workspace';
 const nav = [
   ['نظرة عامة', LayoutDashboard],
@@ -130,6 +139,9 @@ export default function Workspace({
     [selectedPreview, setPreview] = useState<Row | null>(null),
     [busy, setBusy] = useState(false),
     [view, setView] = useState('board');
+  const [section, switchTo] = useState(0);
+  const display = useThemeChoice();
+  const [filtersOpen, revealFilters] = useState(false);
   const [focusMeet, focusMeeting] = useState('');
   const [detail, setDetail] = useState<{ title: string; items: Row[] } | null>(null);
   const { rows, members, activities, me } = data;
@@ -200,11 +212,13 @@ export default function Workspace({
     }
   }
   useEffect(() => cancelExit, [me?.email, me?.role]);
-  function go(n: number, f = '', query = '') {
+  function go(n: number, f = '', query = '', pane = 0) {
     cancelExit();
     const area = document.querySelector<HTMLElement>('main.work-area');
     const switchPage = () => {
       setPage(n);
+      switchTo(pane);
+      revealFilters(false);
       if (n !== 9) focusMeeting('');
       setQ(query);
       setFilter(f);
@@ -226,9 +240,9 @@ export default function Workspace({
       const animation = area.animate(
         [
           { opacity: 1, translate: '0' },
-          { opacity: 0, translate: '12px' },
+          { opacity: 0.45, translate: '0' },
         ],
-        { duration: 105, easing: 'ease-in', fill: 'forwards' },
+        { duration: 72, easing: 'ease-in', fill: 'forwards' },
       );
       leaving.current = animation;
       animation.onfinish = () => {
@@ -519,7 +533,8 @@ export default function Workspace({
   const wonCount = deals.filter((r) => r.data.stage === 'مكتسبة').length;
   const pendingTasks = tasks.filter((r) => r.data.status !== 'مكتملة').sort(compareTasks);
   const invoices = docs.filter((r) => r.data.docKind === 'invoice' && r.data.status === 'صادر');
-  function toolbar(extra?: React.ReactNode) {
+  function toolbar(extra?: React.ReactNode, viewPicker?: React.ReactNode) {
+    const count = Number(!!filter) + Number(!!ownerFilter);
     return (
       <div className="toolbar">
         <div className="search">
@@ -531,18 +546,66 @@ export default function Workspace({
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <div className="toolbar-controls">
-          {extra}
-          <Pick
-            label="تصفية حسب المسؤول"
-            value={ownerFilter}
-            onChange={setOwnerFilter}
-            options={[
-              { value: '', label: 'كل المسؤولين' },
-              ...members.map((m) => ({ value: m.email, label: m.name })),
-            ]}
-          />
+        <div className="toolbar-main">
+          <button
+            className="filter-trigger"
+            aria-label="تصفية النتائج"
+            aria-expanded={filtersOpen}
+            aria-controls="view-filters"
+            onClick={() => revealFilters(!filtersOpen)}
+          >
+            <SlidersHorizontal size={16} />
+            تصفية{count > 0 && <b>{nums(count)}</b>}
+          </button>
+          {count > 0 && !filtersOpen && (
+            <button
+              className="reset-filter"
+              aria-label="مسح الفلاتر"
+              onClick={() => {
+                setFilter('');
+                setOwnerFilter('');
+              }}
+            >
+              <span>{[filter, ownerFilter && ownerName(ownerFilter)].filter(Boolean).join(' · ')}</span>
+              <X size={14} />
+            </button>
+          )}
+          {viewPicker}
         </div>
+        {filtersOpen && (
+          <div className="toolbar-controls filters-open" id="view-filters">
+            {extra}
+            <Pick
+              label="تصفية حسب المسؤول"
+              value={ownerFilter}
+              onChange={setOwnerFilter}
+              options={[
+                { value: '', label: 'كل المسؤولين' },
+                ...members.map((m) => ({ value: m.email, label: m.name })),
+              ]}
+            />
+            {count > 0 && (
+              <button
+                className="text-button"
+                onClick={() => {
+                  setFilter('');
+                  setOwnerFilter('');
+                  revealFilters(false);
+                }}
+              >
+                مسح الفلاتر <X size={14} />
+              </button>
+            )}
+            <button
+              className="filter-done"
+              onClick={() => revealFilters(false)}
+              aria-label="إغلاق الفلاتر"
+              hidden={!filtersOpen}
+            >
+              <Check size={15} /> تم
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -560,7 +623,7 @@ export default function Workspace({
   }
   function docList(list: Row[]) {
     return list.length ? (
-      <Table>
+      <Table className="records">
         <TableHeader>
           <TableRow>
             <TableHead>المستند</TableHead>
@@ -574,7 +637,7 @@ export default function Workspace({
         <TableBody>
           {list.map((r) => (
             <TableRow key={r.id}>
-              <TableCell>
+              <TableCell data-label="المستند">
                 <button className="cell-title" onClick={() => setPreview(r)}>
                   {r.data.title}
                 </button>
@@ -582,11 +645,11 @@ export default function Workspace({
                   {r.data.number || 'مسودة بدون رقم'}
                 </small>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="العميل">
                 <button onClick={() => setClient(r.clientId)}>{clientName(r.clientId)}</button>
               </TableCell>
-              <TableCell>{money(totals(r.data).total, r.data.currency)}</TableCell>
-              <TableCell>
+              <TableCell data-label="القيمة">{money(totals(r.data).total, r.data.currency)}</TableCell>
+              <TableCell data-label="الحالة">
                 <Badge
                   text={
                     r.data.docKind === 'invoice' && r.data.status === 'صادر' && outstanding(r) === 0
@@ -595,8 +658,8 @@ export default function Workspace({
                   }
                 />
               </TableCell>
-              <TableCell>{r.data.date || '—'}</TableCell>
-              <TableCell>
+              <TableCell data-label="التاريخ">{r.data.date || '—'}</TableCell>
+              <TableCell className="record-action">
                 <button className="text-button" onClick={() => setPreview(r)}>
                   فتح <ArrowUpLeft size={14} />
                 </button>
@@ -765,7 +828,10 @@ export default function Workspace({
             </button>
             <div className="spacer" />
             {ready && !error && (
-              <Pace me={board.people.find((p) => p.id === memberKey(me))} open={() => go(5)} />
+              <Pace
+                me={board.people.find((p) => p.id === memberKey(me))}
+                open={() => go(5, '', '', 1)}
+              />
             )}
             <span className="sync-text">
               {error ? 'غير متزامن' : tour ? 'محاكاة محلية' : 'آخر تحديث ' + synced}
@@ -773,8 +839,9 @@ export default function Workspace({
             <button className="round" aria-label="تحديث البيانات" onClick={() => load(true)}>
               <RefreshCw size={17} />
             </button>
-            <Controls />
-            <ThemePicker />
+            <Controls>
+              <ThemePicker {...display} />
+            </Controls>
             <Inbox
               act={act}
               inbox={data.inbox || []}
@@ -823,10 +890,7 @@ export default function Workspace({
               <>
                 <div className="heading">
                   <div>
-                    <h1>
-                      {page === 0 ? 'أهلًا، ' + me.name.split(' ')[0] : nav[page][0]}
-                      <em>.</em>
-                    </h1>
+                    <h1>{page === 0 ? 'أهلًا، ' + me.name.split(' ')[0] : nav[page][0]}</h1>
                     <p>
                       {page === 0
                         ? new Date().toLocaleDateString('ar-EG', {
@@ -856,6 +920,9 @@ export default function Workspace({
                   </div>
                   {me &&
                     page !== 7 &&
+                    !(page === 5 && section !== 0) &&
+                    !(page === 6 && section !== 0) &&
+                    !(page === 4 && section === 1) &&
                     page !== 9 &&
                     !(tour && page === 5) &&
                     (headerAction[0] === 'member'
@@ -894,6 +961,7 @@ export default function Workspace({
                 )}
                 {page === 0 && (
                   <Overview
+                    key={me.email + me.role}
                     leaderboard={league}
                     rows={rows}
                     members={members}
@@ -908,10 +976,15 @@ export default function Workspace({
                     balance={outstanding}
                     showClient={setClient}
                     tour={tour}
-                    busy={busy}
-                    addTask={() => add('task')}
-                    myTasks={
+                    meetings={data.meetings || []}
+                    meeting={(id) => {
+                      focusMeeting(id);
+                      go(9);
+                    }}
+                    myTasks={(team, chooseTeam) => (
                       <MyTasks
+                        team={team}
+                        chooseTeam={chooseTeam}
                         rows={tasks.filter((r) => r.owner === me.email)}
                         teamRows={me.role === 'admin' ? tasks : undefined}
                         all={() => go(8)}
@@ -934,8 +1007,7 @@ export default function Workspace({
                         }
                         more={(title, onSaved) => setEdit({ kind: 'task', data: { title }, onSaved })}
                       />
-                    }
-                    toggle={(r) => quick(r, { status: 'مكتملة' })}
+                    )}
                   />
                 )}
                 {page === 8 && (
@@ -998,7 +1070,7 @@ export default function Workspace({
                     <div className="panel">
                       {clients.filter(matching).filter((r) => !filter || r.data.status === filter)
                         .length ? (
-                        <Table>
+                        <Table className="records">
                           <TableHeader>
                             <TableRow>
                               <TableHead>العميل</TableHead>
@@ -1015,7 +1087,7 @@ export default function Workspace({
                               .filter((r) => !filter || r.data.status === filter)
                               .map((r) => (
                                 <TableRow key={r.id}>
-                                  <TableCell>
+                                  <TableCell data-label="العميل">
                                     <button className="client-cell" onClick={() => setClient(r.id)}>
                                       <span className="avatar">{r.data.name.slice(0, 2)}</span>
                                       <span>
@@ -1024,22 +1096,22 @@ export default function Workspace({
                                       </span>
                                     </button>
                                   </TableCell>
-                                  <TableCell>
+                                  <TableCell data-label="جهة التواصل">
                                     {r.data.contact || '—'}
                                     <small className="cell-sub" dir="ltr">
                                       {r.data.phone}
                                     </small>
                                   </TableCell>
-                                  <TableCell>{ownerName(r.owner)}</TableCell>
+                                  <TableCell data-label="المسؤول">{ownerName(r.owner)}</TableCell>
                                   {showCommercial && (
-                                    <TableCell>
+                                    <TableCell data-label="الفرص">
                                       {nums(deals.filter((d) => d.clientId === r.id).length)}
                                     </TableCell>
                                   )}
-                                  <TableCell>
+                                  <TableCell data-label="الحالة">
                                     <Badge text={r.data.status} />
                                   </TableCell>
-                                  <TableCell>
+                                  <TableCell className="record-action">
                                     <button
                                       aria-label={'فتح ' + r.data.name}
                                       className="icon-button"
@@ -1084,21 +1156,21 @@ export default function Workspace({
                           onChange={setFilter}
                           options={[{ value: '', label: 'كل المراحل' }, ...stages]}
                         />
-                        <div className="view-switch">
-                          <button
-                            className={view === 'board' ? 'active' : ''}
-                            onClick={() => setView('board')}
-                          >
-                            لوحة
-                          </button>
-                          <button
-                            className={view === 'table' ? 'active' : ''}
-                            onClick={() => setView('table')}
-                          >
-                            جدول
-                          </button>
-                        </div>
                       </>,
+                      <div className="view-switch">
+                        <button
+                          className={view === 'board' ? 'active' : ''}
+                          onClick={() => setView('board')}
+                        >
+                          لوحة
+                        </button>
+                        <button
+                          className={view === 'table' ? 'active' : ''}
+                          onClick={() => setView('table')}
+                        >
+                          جدول
+                        </button>
+                      </div>,
                     )}
                     {view === 'board' ? (
                       <Pipeline
@@ -1116,7 +1188,7 @@ export default function Workspace({
                       />
                     ) : (
                       <div className="panel">
-                        <Table>
+                        <Table className="records">
                           <TableHeader>
                             <TableRow>
                               <TableHead>الفرصة</TableHead>
@@ -1132,17 +1204,19 @@ export default function Workspace({
                               .filter((r) => !filter || r.data.stage === filter)
                               .map((r) => (
                                 <TableRow key={r.id}>
-                                  <TableCell>
+                                  <TableCell data-label="الفرصة">
                                     <button className="cell-title" onClick={() => openDetail(r)}>
                                       {r.data.title}
                                     </button>
                                   </TableCell>
-                                  <TableCell>{clientName(r.clientId)}</TableCell>
-                                  <TableCell>{money(r.data.value, r.data.currency)}</TableCell>
-                                  <TableCell>
+                                  <TableCell data-label="العميل">{clientName(r.clientId)}</TableCell>
+                                  <TableCell data-label="القيمة">
+                                    {money(r.data.value, r.data.currency)}
+                                  </TableCell>
+                                  <TableCell data-label="المرحلة">
                                     <Badge text={r.data.stage} />
                                   </TableCell>
-                                  <TableCell>
+                                  <TableCell data-label="المتابعة">
                                     {r.data.nextAction || '—'}
                                     <small className="cell-sub">{r.data.due}</small>
                                   </TableCell>
@@ -1159,10 +1233,12 @@ export default function Workspace({
                         )}
                       </div>
                     )}
-                    <p className="section-note">
-                      اسحب الكارت بين المراحل، أو استخدم قائمة النقل. الخسارة تتطلب سببًا قبل الحفظ.
-                      المبالغ بعملاتها الأصلية.
-                    </p>
+                    {view === 'board' && (
+                      <p className="section-note">
+                        اسحب الكارت بين المراحل، أو استخدم قائمة النقل. الخسارة تتطلب سببًا قبل الحفظ.
+                        المبالغ بعملاتها الأصلية.
+                      </p>
+                    )}
                   </>
                 )}
                 {page === 3 && (
@@ -1239,189 +1315,289 @@ export default function Workspace({
                 )}
                 {page === 4 && (
                   <>
-                    {toolbar(
-                      <Pick
-                        label="نوع المستند"
-                        value={filter}
-                        onChange={setFilter}
-                        options={[
-                          { value: '', label: 'كل المستندات' },
-                          ...Object.entries(docKinds).map(([value, label]) => ({ value, label })),
-                        ]}
-                      />,
+                    <Sections
+                      label="أقسام المستندات"
+                      items={['المستندات', 'التحصيل']}
+                      value={section}
+                      onChange={(i) => {
+                        switchTo(i);
+                        setFilter('');
+                        setOwnerFilter('');
+                        setQ('');
+                        revealFilters(false);
+                      }}
+                    />
+                    {section === 0 ? (
+                      <>
+                        {' '}
+                        {toolbar(
+                          <Pick
+                            label="نوع المستند"
+                            value={filter}
+                            onChange={setFilter}
+                            options={[
+                              { value: '', label: 'كل المستندات' },
+                              ...Object.entries(docKinds).map(([value, label]) => ({ value, label })),
+                            ]}
+                          />,
+                        )}
+                        <div className="panel">
+                          {docList(
+                            docs.filter(matching).filter((r) => !filter || r.data.docKind === filter),
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {toolbar()}
+                        <div className="section-heading">
+                          <h2>التحصيل</h2>
+                          {allowed('payment') && (
+                            <button className="secondary" onClick={() => add('payment')}>
+                              <Plus size={16} /> تسجيل دفعة
+                            </button>
+                          )}
+                        </div>
+                        <div className="panel">
+                          <Table className="records">
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>الفاتورة</TableHead>
+                                <TableHead>العميل</TableHead>
+                                <TableHead>المتبقي</TableHead>
+                                <TableHead>الاستحقاق</TableHead>
+                                <TableHead>الحالة</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {invoices.filter(matching).map((r) => (
+                                <TableRow key={r.id}>
+                                  <TableCell data-label="الفاتورة">
+                                    <button onClick={() => setPreview(r)}>{r.data.number}</button>
+                                  </TableCell>
+                                  <TableCell data-label="العميل">{clientName(r.clientId)}</TableCell>
+                                  <TableCell data-label="المتبقي">
+                                    {money(outstanding(r), r.data.currency)}
+                                  </TableCell>
+                                  <TableCell data-label="الاستحقاق">{r.data.due || '—'}</TableCell>
+                                  <TableCell data-label="الحالة">
+                                    <Badge
+                                      text={
+                                        outstanding(r) === 0
+                                          ? 'مسددة'
+                                          : r.data.due && r.data.due < today
+                                            ? 'متأخرة'
+                                            : 'بانتظار السداد'
+                                      }
+                                    />
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                          {!invoices.length && (
+                            <p className="padded muted">
+                              الفواتير الصادرة تظهر هنا مع المبالغ المتبقية.
+                            </p>
+                          )}
+                        </div>
+                      </>
                     )}
-                    <div className="panel">
-                      {docList(
-                        docs.filter(matching).filter((r) => !filter || r.data.docKind === filter),
-                      )}
-                    </div>
-                    <div className="section-heading">
-                      <h2>التحصيل</h2>
-                      {allowed('payment') && (
-                        <button className="secondary" onClick={() => add('payment')}>
-                          <Plus size={16} /> تسجيل دفعة
-                        </button>
-                      )}
-                    </div>
-                    <div className="panel">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>الفاتورة</TableHead>
-                            <TableHead>العميل</TableHead>
-                            <TableHead>المتبقي</TableHead>
-                            <TableHead>الاستحقاق</TableHead>
-                            <TableHead>الحالة</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {invoices.filter(matching).map((r) => (
-                            <TableRow key={r.id}>
-                              <TableCell>
-                                <button onClick={() => setPreview(r)}>{r.data.number}</button>
-                              </TableCell>
-                              <TableCell>{clientName(r.clientId)}</TableCell>
-                              <TableCell>{money(outstanding(r), r.data.currency)}</TableCell>
-                              <TableCell>{r.data.due || '—'}</TableCell>
-                              <TableCell>
-                                <Badge
-                                  text={
-                                    outstanding(r) === 0
-                                      ? 'مسددة'
-                                      : r.data.due && r.data.due < today
-                                        ? 'متأخرة'
-                                        : 'بانتظار السداد'
-                                  }
-                                />
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                      {!invoices.length && (
-                        <p className="padded muted">الفواتير الصادرة تظهر هنا مع المبالغ المتبقية.</p>
-                      )}
-                    </div>
                   </>
                 )}
                 {page === 5 && (
                   <>
-                    {league}
-                    <div className="metrics">
-                      {[
-                        [
-                          'مكتسبة هذا الشهر',
-                          grouped(
-                            deals.filter(
-                              (r) =>
-                                r.data.stage === 'مكتسبة' &&
-                                r.data.closedAt?.slice(0, 7) === today.slice(0, 7),
-                            ),
-                            (r) => r.data.value,
-                            (r) => r.data.currency,
-                          ),
-                        ],
-                        [
-                          'نسبة الفوز بالفرص المغلقة',
-                          closedCount ? nums(Math.round((wonCount * 100) / closedCount)) + '٪' : '—',
-                          closedCount
-                            ? nums(wonCount) + ' من ' + nums(closedCount) + ' مغلقة'
-                            : 'لا توجد فرص مغلقة',
-                        ],
-                        [
-                          'مشروعات جارية',
-                          nums(projects.filter((r) => r.data.status !== 'مكتمل').length),
-                        ],
-                        ['حسابات مفعّلة', nums(members.filter((m) => m.active).length)],
-                      ]
-                        .slice(showCommercial ? 0 : 2)
-                        .map(([t, v, context]) => (
-                          <div className="metric" key={t}>
-                            <span>{t}</span>
-                            <strong className="money-metric">{v}</strong>
-                            {context && <small>{context}</small>}
-                          </div>
-                        ))}
-                    </div>
-                    <div className="panel">
-                      <div className="panel-title">
-                        <h2>الفريق ومسؤولياته</h2>
-                        <span className="chip">{nums(members.length)} أعضاء</span>
-                      </div>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>العضو</TableHead>
-                            <TableHead>الدور</TableHead>
-                            {showCommercial && <TableHead>الفرص المفتوحة</TableHead>}
-                            <TableHead>المتابعات</TableHead>
-                            <TableHead>الحساب</TableHead>
-                            <TableHead>الاتصال</TableHead>
-                            <TableHead />
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {members.map((m) => (
-                            <TableRow key={m.email}>
-                              <TableCell>
-                                <b>{m.name}</b>
-                                <small className="cell-sub">{m.email}</small>
-                              </TableCell>
-                              <TableCell>{roles[m.role]}</TableCell>
-                              {showCommercial && (
-                                <TableCell>
-                                  {nums(openDeals.filter((r) => r.owner === m.email).length)}
-                                </TableCell>
-                              )}
-                              <TableCell>
-                                {nums(pendingTasks.filter((r) => r.owner === m.email).length)}
-                              </TableCell>
-                              <TableCell>
-                                <Badge text={m.active ? 'نشط' : 'موقوف'} />
-                              </TableCell>
-                              <TableCell>
-                                <Status member={m} online={online} />
-                              </TableCell>
-                              <TableCell>
-                                {!tour && me.role === 'admin' && !!m.active && m.email !== me.email && (
-                                  <button
-                                    className="text-button"
-                                    disabled={!!sending}
-                                    aria-label={'إعادة إرسال الدعوة إلى ' + m.name}
-                                    onClick={() => {
-                                      if (window.confirm('إعادة إرسال دعوة الدخول إلى ' + m.email + '؟'))
-                                        void invite(m.email);
-                                    }}
-                                  >
-                                    <Mail size={15} />
-                                    {sending === m.email ? 'جارٍ الإرسال…' : 'إعادة الدعوة'}
-                                  </button>
-                                )}
-                                {!tour && me.role === 'admin' && (
-                                  <button
-                                    className="icon-button"
-                                    aria-label={'تعديل ' + m.name}
-                                    onClick={() => setEdit({ kind: 'member', row: m })}
-                                  >
-                                    <Pencil size={16} />
-                                  </button>
-                                )}
-                              </TableCell>
+                    <Sections
+                      label="أقسام الفريق"
+                      items={['الأعضاء', 'المنافسة', 'التقارير']}
+                      value={section}
+                      onChange={switchTo}
+                    />
+                    {section === 0 && (
+                      <div className="panel">
+                        <div className="panel-title">
+                          <h2>الفريق ومسؤولياته</h2>
+                          <span className="chip">{nums(members.length)} أعضاء</span>
+                        </div>
+                        <Table className="records">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>العضو</TableHead>
+                              <TableHead>الدور</TableHead>
+                              {showCommercial && <TableHead>الفرص المفتوحة</TableHead>}
+                              <TableHead>المتابعات</TableHead>
+                              <TableHead>الحساب</TableHead>
+                              <TableHead>الاتصال</TableHead>
+                              <TableHead />
                             </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                    <p className="section-note">
-                      المؤشرات محسوبة من السجلات المتاحة لصلاحياتك.
-                      {showCommercial && ' معدل الكسب = المكتسبة ÷ جميع الفرص المغلقة، عبر كل الفترات.'}
-                    </p>
+                          </TableHeader>
+                          <TableBody>
+                            {members.map((m) => (
+                              <TableRow key={m.email}>
+                                <TableCell data-label="العضو">
+                                  <b>{m.name}</b>
+                                  <small className="cell-sub">{m.email}</small>
+                                </TableCell>
+                                <TableCell data-label="الدور">{roles[m.role]}</TableCell>
+                                {showCommercial && (
+                                  <TableCell data-label="الفرص المفتوحة">
+                                    {nums(openDeals.filter((r) => r.owner === m.email).length)}
+                                  </TableCell>
+                                )}
+                                <TableCell data-label="المتابعات">
+                                  {nums(pendingTasks.filter((r) => r.owner === m.email).length)}
+                                </TableCell>
+                                <TableCell data-label="الحساب">
+                                  <Badge text={m.active ? 'نشط' : 'موقوف'} />
+                                </TableCell>
+                                <TableCell data-label="الاتصال">
+                                  <Status member={m} online={online} />
+                                </TableCell>
+                                <TableCell className="record-action">
+                                  {!tour &&
+                                    me.role === 'admin' &&
+                                    !!m.active &&
+                                    m.email !== me.email && (
+                                      <button
+                                        className="text-button"
+                                        disabled={!!sending}
+                                        aria-label={'إعادة إرسال الدعوة إلى ' + m.name}
+                                        onClick={() => {
+                                          if (
+                                            window.confirm(
+                                              'إعادة إرسال دعوة الدخول إلى ' + m.email + '؟',
+                                            )
+                                          )
+                                            void invite(m.email);
+                                        }}
+                                      >
+                                        <Mail size={15} />
+                                        {sending === m.email ? 'جارٍ الإرسال…' : 'إعادة الدعوة'}
+                                      </button>
+                                    )}
+                                  {!tour && me.role === 'admin' && (
+                                    <button
+                                      className="icon-button"
+                                      aria-label={'تعديل ' + m.name}
+                                      onClick={() => setEdit({ kind: 'member', row: m })}
+                                    >
+                                      <Pencil size={16} />
+                                    </button>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                    {section === 1 && league}
+                    {section === 2 && (
+                      <>
+                        <div className="metrics">
+                          {[
+                            [
+                              'مكتسبة هذا الشهر',
+                              grouped(
+                                deals.filter(
+                                  (r) =>
+                                    r.data.stage === 'مكتسبة' &&
+                                    r.data.closedAt?.slice(0, 7) === today.slice(0, 7),
+                                ),
+                                (r) => r.data.value,
+                                (r) => r.data.currency,
+                              ),
+                            ],
+                            [
+                              'نسبة الفوز بالفرص المغلقة',
+                              closedCount ? nums(Math.round((wonCount * 100) / closedCount)) + '٪' : '—',
+                              closedCount
+                                ? nums(wonCount) + ' من ' + nums(closedCount) + ' مغلقة'
+                                : 'لا توجد فرص مغلقة',
+                            ],
+                            [
+                              'مشروعات جارية',
+                              nums(projects.filter((r) => r.data.status !== 'مكتمل').length),
+                            ],
+                            ['حسابات مفعّلة', nums(members.filter((m) => m.active).length)],
+                          ]
+                            .slice(showCommercial ? 0 : 2)
+                            .map(([t, v, context]) => (
+                              <div className="metric" key={t}>
+                                <span>{t}</span>
+                                <strong className="money-metric">{v}</strong>
+                                {context && <small>{context}</small>}
+                              </div>
+                            ))}
+                        </div>
+                        <p className="section-note">
+                          المؤشرات محسوبة من السجلات المتاحة لصلاحياتك.
+                          {showCommercial &&
+                            ' معدل الكسب = المكتسبة ÷ جميع الفرص المغلقة، عبر كل الفترات.'}
+                        </p>
+                      </>
+                    )}
                   </>
                 )}
                 {page === 6 && me.role === 'admin' && (
                   <>
-                    {!tour && <Copies data={data} act={act} />}
-                    <div className="settings-grid">
+                    <Sections
+                      label="أقسام الإعدادات"
+                      items={
+                        tour
+                          ? ['الخدمات', 'هوية المستندات']
+                          : ['الخدمات', 'هوية المستندات', 'النسخ والبيانات']
+                      }
+                      value={section}
+                      onChange={switchTo}
+                    />
+                    {section === 0 && (
+                      <section className="panel">
+                        <div className="panel-title">
+                          <h2>مكتبة خدمات كيرا</h2>
+                          <span className="chip">للإضافة السريعة للمستندات</span>
+                        </div>
+                        {rows.filter((r) => r.kind === 'service').length ? (
+                          <Table className="records">
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>الخدمة</TableHead>
+                                <TableHead>السعر</TableHead>
+                                <TableHead>التفاصيل</TableHead>
+                                <TableHead />
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {rows
+                                .filter((r) => r.kind === 'service')
+                                .map((r) => (
+                                  <TableRow key={r.id}>
+                                    <TableCell data-label="الخدمة">{r.data.name}</TableCell>
+                                    <TableCell data-label="السعر">
+                                      {money(r.data.price, r.data.currency)}
+                                    </TableCell>
+                                    <TableCell data-label="التفاصيل">{r.data.details}</TableCell>
+                                    <TableCell className="record-action">
+                                      <button
+                                        className="text-button"
+                                        onClick={() => setEdit({ kind: 'service', row: r })}
+                                      >
+                                        تعديل
+                                      </button>
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                            </TableBody>
+                          </Table>
+                        ) : (
+                          <EmptyState
+                            title="خدماتك جاهزة لإعادة الاستخدام"
+                            text="أضف باقات كيرا وأسعارها لتختارها أثناء إعداد المستند."
+                          />
+                        )}
+                      </section>
+                    )}
+                    {section === 1 && (
                       <section className="panel">
                         <div className="panel-title">
                           <h2>هوية المستندات</h2>
@@ -1441,125 +1617,88 @@ export default function Workspace({
                           <img src={asset('kira-logo.webp')} className="settings-logo" alt="Kira" />
                         </div>
                       </section>
-                      {!tour && (
-                        <section className="panel">
-                          <div className="panel-title">
-                            <h2>نقل البيانات ونسخة احتياطية</h2>
-                            <Download size={18} />
-                          </div>
-                          <div className="padded">
-                            <p className="muted">
-                              نزّل نسخة من السجلات المتاحة لك، أو استورد نسخة JSON من Glitch CRM القديم.
-                              الاستيراد يضيف البيانات ولا يمسح الموجود.
-                            </p>
-                            <div className="inline-actions">
-                              <button
-                                className="secondary"
-                                onClick={() => {
-                                  const blob = new Blob(
-                                    [
-                                      JSON.stringify(
-                                        {
-                                          schema: 'kira-export-v1',
-                                          exportedAt: new Date().toISOString(),
-                                          ...data,
-                                        },
-                                        null,
-                                        2,
-                                      ),
-                                    ],
-                                    { type: 'application/json' },
-                                  );
-                                  const a = document.createElement('a');
-                                  a.href = URL.createObjectURL(blob);
-                                  a.download = 'kira-backup-' + today + '.json';
-                                  a.click();
-                                  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-                                }}
-                              >
-                                <Download size={16} /> تصدير نسخة
-                              </button>
-                              <label className="secondary import-label">
-                                <Upload size={16} />
-                                {busy ? 'جارٍ الاستيراد…' : 'استيراد Glitch'}
-                                <input
-                                  type="file"
-                                  accept=".json"
-                                  disabled={busy}
-                                  onChange={async (e) => {
-                                    const f = e.target.files?.[0];
-                                    e.target.value = '';
-                                    if (!f) return;
-                                    setBusy(true);
-                                    try {
-                                      const result = await importLegacy(
-                                        JSON.parse(await f.text()),
-                                        rows,
-                                        me,
-                                        mutate,
-                                      );
-                                      toast.success(`تم استيراد ${result} سجل`);
-                                      await load(true);
-                                    } catch (e: any) {
-                                      toast.error(e.message);
-                                      await load(true);
-                                    } finally {
-                                      setBusy(false);
-                                    }
-                                  }}
-                                />
-                              </label>
+                    )}
+                    {!tour && section === 2 && (
+                      <div className="settings-grid">
+                        <Copies data={data} act={act} />
+                        {!tour && (
+                          <section className="panel">
+                            <div className="panel-title">
+                              <h2>نقل البيانات ونسخة احتياطية</h2>
+                              <Download size={18} />
                             </div>
-                            <p className="form-hint">
-                              الاستيراد يشمل العملاء والفرص. التواريخ القديمة غير الكاملة تحتاج مراجعة،
-                              والمسؤول الافتراضي هو المستورد.
-                            </p>
-                          </div>
-                        </section>
-                      )}
-                    </div>
-                    <section className="panel">
-                      <div className="panel-title">
-                        <h2>مكتبة خدمات كيرا</h2>
-                        <span className="chip">للإضافة السريعة للمستندات</span>
+                            <div className="padded">
+                              <p className="muted">
+                                نزّل نسخة من السجلات المتاحة لك، أو استورد نسخة JSON من Glitch CRM
+                                القديم. الاستيراد يضيف البيانات ولا يمسح الموجود.
+                              </p>
+                              <div className="inline-actions">
+                                <button
+                                  className="secondary"
+                                  onClick={() => {
+                                    const blob = new Blob(
+                                      [
+                                        JSON.stringify(
+                                          {
+                                            schema: 'kira-export-v1',
+                                            exportedAt: new Date().toISOString(),
+                                            ...data,
+                                          },
+                                          null,
+                                          2,
+                                        ),
+                                      ],
+                                      { type: 'application/json' },
+                                    );
+                                    const a = document.createElement('a');
+                                    a.href = URL.createObjectURL(blob);
+                                    a.download = 'kira-backup-' + today + '.json';
+                                    a.click();
+                                    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                                  }}
+                                >
+                                  <Download size={16} /> تصدير نسخة
+                                </button>
+                                <label className="secondary import-label">
+                                  <Upload size={16} />
+                                  {busy ? 'جارٍ الاستيراد…' : 'استيراد Glitch'}
+                                  <input
+                                    type="file"
+                                    accept=".json"
+                                    disabled={busy}
+                                    onChange={async (e) => {
+                                      const f = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (!f) return;
+                                      setBusy(true);
+                                      try {
+                                        const result = await importLegacy(
+                                          JSON.parse(await f.text()),
+                                          rows,
+                                          me,
+                                          mutate,
+                                        );
+                                        toast.success(`تم استيراد ${result} سجل`);
+                                        await load(true);
+                                      } catch (e: any) {
+                                        toast.error(e.message);
+                                        await load(true);
+                                      } finally {
+                                        setBusy(false);
+                                      }
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                              <p className="form-hint">
+                                الاستيراد يشمل العملاء والفرص. التواريخ القديمة غير الكاملة تحتاج مراجعة،
+                                والمسؤول الافتراضي هو المستورد.
+                              </p>
+                            </div>
+                          </section>
+                        )}
                       </div>
-                      {rows.filter((r) => r.kind === 'service').length ? (
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>الخدمة</TableHead>
-                              <TableHead>السعر</TableHead>
-                              <TableHead>التفاصيل</TableHead>
-                              <TableHead />
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {rows
-                              .filter((r) => r.kind === 'service')
-                              .map((r) => (
-                                <TableRow key={r.id}>
-                                  <TableCell>{r.data.name}</TableCell>
-                                  <TableCell>{money(r.data.price, r.data.currency)}</TableCell>
-                                  <TableCell>{r.data.details}</TableCell>
-                                  <TableCell>
-                                    <button
-                                      className="text-button"
-                                      onClick={() => setEdit({ kind: 'service', row: r })}
-                                    >
-                                      تعديل
-                                    </button>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                          </TableBody>
-                        </Table>
-                      ) : (
-                        <EmptyState
-                          title="خدماتك جاهزة لإعادة الاستخدام"
-                          text="أضف باقات كيرا وأسعارها لتختارها أثناء إعداد المستند."
-                        />
-                      )}
-                    </section>
+                    )}
                   </>
                 )}
               </>
@@ -1581,9 +1720,9 @@ export default function Workspace({
           )}
           <Sheet open={!!selected} onOpenChange={(v) => !v && setClient(null)}>
             <SheetContent side="left" className="client-sheet" dir="rtl">
-              <SheetHeader>
+              <SheetHeader className="sr-only">
                 <SheetTitle>{selected?.data.name}</SheetTitle>
-                <SheetDescription>ملف العميل · كل التفاصيل في مكان واحد</SheetDescription>
+                <SheetDescription>ملف العميل</SheetDescription>
               </SheetHeader>
               {selected && (
                 <>
@@ -1647,7 +1786,7 @@ export default function Workspace({
                     <TabsList variant="line">
                       <TabsTrigger value="overview">النشاط</TabsTrigger>
                       {showCommercial && <TabsTrigger value="deals">الفرص</TabsTrigger>}
-                      <TabsTrigger value="tasks">المتابعات</TabsTrigger>
+                      <TabsTrigger value="tasks">المهام</TabsTrigger>
                       {showCommercial && <TabsTrigger value="documents">المستندات</TabsTrigger>}
                       <TabsTrigger value="projects">المشروعات</TabsTrigger>
                       {me.role === 'admin' && <TabsTrigger value="portal">بوابة العميل</TabsTrigger>}

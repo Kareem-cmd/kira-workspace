@@ -112,7 +112,7 @@ export function Pipeline({
                 }}
               >
                 {canMove(r) && (
-                  <div className="deal-move">
+                  <div className="deal-move" title="اسحب لنقل الفرصة أو اختار مرحلة">
                     <button
                       className="drag-handle"
                       aria-label={'اسحب ' + r.data.title}
@@ -147,7 +147,7 @@ export function Pipeline({
                         }
                       }}
                     >
-                      <GripVertical size={16} /> اسحب
+                      <GripVertical size={17} />
                     </button>
                     <select
                       disabled={busy}
@@ -168,12 +168,14 @@ export function Pipeline({
                   {clientName(r.clientId)}
                 </button>
                 <strong>
-                  {r.data.value ? money(r.data.value, r.data.currency) : 'القيمة غير محددة'}
+                  {r.data.value ? money(r.data.value, r.data.currency) : 'بدون قيمة محددة'}
                 </strong>
-                <div className="deal-next">
-                  <Clock size={13} />
-                  {r.data.nextAction || 'حدد الخطوة القادمة'}
-                </div>
+                {r.data.nextAction && (
+                  <div className="deal-next">
+                    <Clock size={13} />
+                    {r.data.nextAction}
+                  </div>
+                )}
                 <div className="deal-bottom">
                   <span className="mini-avatar" title={ownerName(r.owner)}>
                     {ownerName(r.owner).slice(0, 1)}

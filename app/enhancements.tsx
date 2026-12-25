@@ -1,6 +1,8 @@
 import { overdue } from '@/lib/tasks';
 import { Count } from './effects';
 import { Focus } from './focus';
+import { Sections } from './sections';
+import type { Meeting } from '@/lib/operations';
 import { useEffect, useState, useId } from 'react';
 import { type Row, type Activity, type Member, roles, day, stages, type Kind } from '@/lib/model';
 import {
@@ -17,13 +19,28 @@ import {
   CalendarDays,
   Palette,
   Plus,
-  Check,
+  Video,
   FileText,
   Activity as Pulse,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 const themes = { ruby: 'ياقوت', classic: 'لؤلؤي', night: 'منتصف الليل', sand: 'رملي', forest: 'زمرّد' };
-export function ThemePicker() {
+export function ThemePicker({ theme, setTheme }: { theme: string; setTheme: (theme: string) => void }) {
+  return (
+    <label className="display-theme">
+      <Palette size={18} />
+      <span>ثيم الموقع</span>
+      <select aria-label="ثيم الموقع" value={theme} onChange={(e) => setTheme(e.target.value)}>
+        {Object.entries(themes).map(([key, title]) => (
+          <option key={key} value={key}>
+            {title}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+export function useThemeChoice() {
   const [theme, setTheme] = useState(() => {
     try {
       const v = localStorage.getItem('kira-theme');
@@ -41,18 +58,7 @@ export function ThemePicker() {
       delete document.documentElement.dataset.kiraTheme;
     };
   }, [theme]);
-  return (
-    <label className="theme-swatch">
-      <Palette size={18} />
-      <select aria-label="ثيم الموقع" value={theme} onChange={(e) => setTheme(e.target.value)}>
-        {Object.entries(themes).map(([key, title]) => (
-          <option key={key} value={key}>
-            {title}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  return { theme, setTheme };
 }
 export type Presence = string[] | null;
 export function Status({ member, online }: { member: Member; online: Presence }) {
@@ -393,11 +399,10 @@ export function Overview({
   balance,
   showClient,
   tour,
-  toggle,
-  addTask,
+  meetings,
+  meeting,
   myTasks,
   leaderboard,
-  busy,
 }: {
   rows: Row[];
   activities: Activity[];
@@ -412,13 +417,13 @@ export function Overview({
   balance: (r: Row) => number;
   showClient: (s: string) => void;
   tour: boolean;
-  toggle: (r: Row) => void;
-  addTask: () => void;
-  myTasks: React.ReactNode;
+  meetings: Meeting[];
+  meeting: (id: string) => void;
+  myTasks: (team: boolean, switchTeam: (team: boolean) => void) => React.ReactNode;
   leaderboard: React.ReactNode;
-  busy: boolean;
 }) {
-  const [mine, setMine] = useState(false);
+  const [section, setSection] = useState(0);
+  const [team, setTeam] = useState(me.role === 'admin');
   const today = day(),
     of = (k: Kind) => rows.filter((r) => r.kind === k);
   const clients = of('client').filter((r) => r.data.status !== 'مؤرشف'),
@@ -453,7 +458,7 @@ export function Overview({
       detail: 'بانتظار العميل',
     },
     {
-      title: 'متابعات مفتوحة',
+      title: 'مهام غير مكتملة',
       list: tasks,
       icon: ClipboardCheck,
       part: tasks.filter(late).length,
@@ -467,7 +472,6 @@ export function Overview({
       detail: 'متأخرة',
     },
   ].filter((_, i) => me.role !== 'delivery' || (i !== 1 && i !== 4));
-  const agenda = due.filter((r) => !mine || r.owner === me.email);
   const byStage = stages.map((stage) => deals.filter((r) => r.data.stage === stage)),
     won = byStage[6].length,
     closed = won + byStage[7].length;
@@ -476,164 +480,168 @@ export function Overview({
     deal: Layers,
     document: FileText,
   };
+  const agenda = [
+    ...due
+      .filter((r) => r.kind !== 'task' && (team || r.owner === me.email))
+      .map((r) => ({
+        id: r.id,
+        date: r.data.due as string,
+        time: '',
+        type: labels[r.kind],
+        icon: icons[r.kind] || Clock3,
+        title:
+          (r.kind === 'deal' && r.data.nextAction) || r.data.title || r.data.number || name(r.clientId),
+        run: () => open(r),
+      })),
+    ...meetings
+      .filter((m) => m.date.slice(0, 10) >= today && (team || m.guests.includes(me.email)))
+      .map((m) => ({
+        id: m.id,
+        date: m.date.slice(0, 10),
+        time: m.date.slice(11),
+        type: 'اجتماع',
+        icon: Video,
+        title: m.title,
+        run: () => meeting(m.id),
+      })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  const datedTasks = of('task').filter((r) => team || r.owner === me.email);
+  const people = members.filter((m) => m.active && online?.includes(m.email));
+  const [more, expand] = useState(false);
   return (
     <>
-      <Focus
-        rows={rows}
-        me={me}
-        due={due}
-        open={open}
-        drill={drill}
-        go={go}
-        name={name}
-        mine={mine}
-        addTask={addTask}
-        busy={busy}
-        toggle={toggle}
-      />
-      {myTasks}
-      <div className="scorecards" style={{ '--count': cards.length } as React.CSSProperties}>
-        {cards.map(({ title, list, part, detail, icon: Icon }, i) => (
-          <button
-            className="panel score"
-            style={{ animationDelay: i * 45 + 'ms' } as React.CSSProperties}
-            key={title}
-            onClick={() => drill(title, list)}
-          >
-            <span>
-              <Icon size={18} />
-              {title}
-              <ArrowUpLeft size={15} />
-            </span>
-            <strong key={list.length}>
-              <Count value={list.length} />
-            </strong>
-            <small>
-              {part} {detail}
-            </small>
-            <svg className="share" viewBox="0 0 50 50" aria-hidden="true">
-              <circle cx="25" cy="25" r="19" opacity=".15" />
-              <circle
-                key={part + '/' + list.length}
-                cx="25"
-                cy="25"
-                r="19"
-                transform="rotate(-90 25 25)"
-                pathLength="100"
-                strokeDasharray="100"
-                strokeDashoffset={list.length ? 100 - (part * 100) / list.length : 100}
-              />
-            </svg>
-          </button>
-        ))}
+      <div className="overview-nav">
+        <Sections
+          label="أقسام النظرة العامة"
+          items={['العمل اليومي', 'المؤشرات', 'المنافسة']}
+          value={section}
+          onChange={setSection}
+        />
+        <button className="live-line" onClick={() => go(5)} title="عرض الفريق">
+          <span className={'online-dot ' + (people.length ? 'here' : '')} />
+          {online ? people.length.toLocaleString('ar-EG') + ' متصل الآن' : 'حالة الفريق'}
+          <ChevronLeft size={15} />
+        </button>
       </div>
-      {leaderboard}
-      <div className="overview">
-        <section className="panel slab agenda">
-          <div className="slab-title">
-            <h2>جدول العمل</h2>
-            <div className="segment">
-              {['الفريق', 'مهامي'].map((v, i) => (
-                <button key={v} aria-pressed={mine === !!i} onClick={() => setMine(!!i)}>
-                  {v}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="agenda-list">
-            {agenda.slice(0, 5).map((r) => {
-              const Icon = icons[r.kind] || Clock3;
-              const task = r.kind === 'task' && (me.role === 'admin' || r.owner === me.email);
-              return (
-                <div className="agenda-row" key={r.id}>
-                  {task ? (
-                    <button
-                      aria-label={'إتمام ' + r.data.title}
-                      className="tick"
-                      disabled={busy}
-                      onClick={() => toggle(r)}
-                    >
-                      <Check size={14} />
-                    </button>
-                  ) : (
-                    <Icon size={18} />
-                  )}
-                  <button onClick={() => open(r)}>
-                    <b>{(r.kind === 'deal' && r.data.nextAction) || r.data.title}</b>
-                    <small>
-                      {r.kind === 'task' && !r.clientId
-                        ? 'مهمة عادية · ' + (members.find((m) => m.email === r.owner)?.name || r.owner)
-                        : labels[r.kind] + ' · ' + name(r.clientId)}
-                    </small>
-                  </button>
-                  <time className={late(r) ? 'over' : r.data.due === today ? 'today' : ''}>
-                    {late(r) ? 'متأخر · ' : ''}
-                    {r.data.due === today ? 'اليوم' : r.data.due.slice(5).split('-').reverse().join('/')}
-                  </time>
-                </div>
-              );
-            })}
-            {!agenda.length && (
-              <div className="calm">
-                <CalendarDays />
-                <b>مفيش مواعيد معلّقة</b>
-                <button onClick={() => go(8)}>فتح المتابعات</button>
-              </div>
-            )}
-          </div>
-          <button className="slab-link" onClick={() => drill(mine ? 'مواعيدي' : 'كل المواعيد', agenda)}>
-            كل المواعيد ({agenda.length}) <ChevronLeft size={15} />
-          </button>
-        </section>
-        <Timeline activities={activities} name={name} showClient={showClient} />
-        {me.role !== 'delivery' && (
-          <section className="panel slab">
+      <div className="today-layout" hidden={section !== 0}>
+        {myTasks(team, setTeam)}
+        <div className="today-aside">
+          <Focus rows={datedTasks} team={team} all={() => go(8)} drill={drill} />
+          <section className="agenda-lite" aria-label="المواعيد والتسليمات">
             <div className="slab-title">
-              <h2>مراحل المبيعات</h2>
-              <button onClick={() => go(2)}>
-                اللوحة <ChevronLeft size={15} />
+              <h2>المواعيد والتسليمات</h2>
+              <button onClick={() => go(9)}>
+                التقويم
+                <ArrowUpLeft size={15} />
               </button>
             </div>
-            <div className="stage-grid">
-              {byStage.map((list, i) => (
-                <button key={i} onClick={() => go(2, stages[i])}>
-                  <span>{stages[i]}</span>
-                  <i>
-                    <b
-                      style={{ width: (deals.length ? (list.length * 100) / deals.length : 0) + '%' }}
-                    />
-                  </i>
-                  <strong>
-                    <Count value={list.length} />
-                  </strong>
+            {agenda
+              .slice(0, more ? undefined : 3)
+              .map(({ id, date, time, type, icon: Icon, title, run }) => (
+                <button className="next-appointment" key={id} onClick={run}>
+                  <Icon size={17} />
+                  <span>
+                    <b dir="auto">{title}</b>
+                    <small>
+                      {type} {time && '· ' + time}
+                    </small>
+                  </span>
+                  <time className={date < today ? 'late' : ''}>
+                    {date < today ? 'متأخر · ' : ''}
+                    {date === today ? 'اليوم' : date.slice(5).split('-').reverse().join('/')}
+                  </time>
                 </button>
               ))}
-            </div>
-            {won > 0 && (
-              <button className="won-focus" onClick={() => drill('الفرص المكتسبة', byStage[6])}>
-                <Trophy size={17} />
-                <span>فرص كسبناها</span>
-                <strong>
-                  <Count value={won} />
-                </strong>
-                <ChevronLeft size={15} />
+            {!agenda.length && (
+              <button className="free-agenda" onClick={() => go(9)}>
+                <CalendarDays size={21} />
+                مفيش مواعيد أو تسليمات معلّقة
               </button>
             )}
-            <p className="fine">
-              {closed
-                ? 'كسبنا ' +
-                  won +
-                  ' من ' +
-                  closed +
-                  ' فرص مغلقة · ' +
-                  Math.round((won / closed) * 100) +
-                  '٪'
-                : 'لا توجد فرص مغلقة لحساب نسبة الفوز.'}
-            </p>
+            {agenda.length > 3 && (
+              <button className="more-dates" onClick={() => expand(!more)}>
+                {more ? 'عرض أقل' : 'كل المواعيد (' + agenda.length.toLocaleString('ar-EG') + ')'}
+              </button>
+            )}
           </section>
-        )}
-        <Team online={online} go={() => go(5)} members={members} tour={tour} />
+        </div>
       </div>
+      {section === 1 && (
+        <>
+          <section className="report-totals" aria-label="مؤشرات العمل">
+            {cards.map(({ title, list, part, detail, icon: Icon }) => (
+              <button type="button" key={title} onClick={() => drill(title, list)}>
+                <span>
+                  <Icon size={16} />
+                  {title}
+                </span>
+                <strong>
+                  <Count value={list.length} arabic />
+                </strong>
+                <small>
+                  {part.toLocaleString('ar-EG')} {detail}
+                </small>
+              </button>
+            ))}
+          </section>
+          <div className="overview report-grid">
+            <Timeline activities={activities} name={name} showClient={showClient} />
+            {me.role !== 'delivery' && (
+              <section className="panel slab">
+                <div className="slab-title">
+                  <h2>مراحل المبيعات</h2>
+                  <button onClick={() => go(2)}>
+                    اللوحة <ChevronLeft size={15} />
+                  </button>
+                </div>
+                <div className="stage-grid">
+                  {byStage.map((list, i) => (
+                    <button key={i} onClick={() => go(2, stages[i])}>
+                      <span>{stages[i]}</span>
+                      <i>
+                        <b
+                          style={{
+                            width: (deals.length ? (list.length * 100) / deals.length : 0) + '%',
+                          }}
+                        />
+                      </i>
+                      <strong>
+                        <Count value={list.length} />
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+                {won > 0 && (
+                  <button className="won-focus" onClick={() => drill('الفرص المكتسبة', byStage[6])}>
+                    <Trophy size={17} />
+                    <span>فرص كسبناها</span>
+                    <strong>
+                      <Count value={won} />
+                    </strong>
+                    <ChevronLeft size={15} />
+                  </button>
+                )}
+                <p className="fine">
+                  {closed
+                    ? 'كسبنا ' +
+                      won +
+                      ' من ' +
+                      closed +
+                      ' فرص مغلقة · ' +
+                      Math.round((won / closed) * 100) +
+                      '٪'
+                    : 'لا توجد فرص مغلقة لحساب نسبة الفوز.'}
+                </p>
+              </section>
+            )}
+
+            {me.role === 'delivery' && (
+              <Team online={online} go={() => go(5)} members={members} tour={tour} />
+            )}
+          </div>
+        </>
+      )}
+      {section === 2 && leaderboard}
     </>
   );
 }

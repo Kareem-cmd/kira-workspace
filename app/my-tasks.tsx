@@ -1,12 +1,21 @@
 import { useState, useRef, type ReactNode } from 'react';
 import { compareTasks, overdue, taskStages } from '@/lib/tasks';
-import { ListChecks, Plus, ChevronDown, ArrowUpLeft, UserRoundPlus } from 'lucide-react';
+import {
+  Plus,
+  ChevronDown,
+  ArrowUpLeft,
+  UserRoundPlus,
+  SlidersHorizontal,
+  CheckCheck,
+} from 'lucide-react';
 import { day, type Row } from '@/lib/model';
 import './my-tasks.css';
 
 type Props = {
   rows: Row[];
   teamRows?: Row[];
+  team: boolean;
+  chooseTeam: (show: boolean) => void;
   all: () => void;
   renderList: (rows: Row[]) => ReactNode;
   create: (title: string) => Promise<void>;
@@ -14,14 +23,29 @@ type Props = {
   busy: boolean;
 };
 
-export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }: Props) {
+function initialCount() {
+  return window.matchMedia('(max-width: 620px)').matches ? 2 : 3;
+}
+
+export function MyTasks({
+  rows,
+  teamRows,
+  team,
+  chooseTeam,
+  all,
+  renderList,
+  create,
+  more,
+  busy,
+}: Props) {
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [stage, chooseStage] = useState('');
-  const [limit, setLimit] = useState(4);
+  const [pageSize] = useState(initialCount);
+  const [limit, setLimit] = useState(pageSize);
   const field = useRef<HTMLInputElement>(null);
-  const [team, chooseTeam] = useState(false);
+  const [adding, compose] = useState(false);
   const current = team && teamRows ? teamRows : rows;
   const pending = current.filter((r) => r.data.status !== 'مكتملة').sort(compareTasks);
   const done = current.filter((r) => r.data.status === 'مكتملة').sort(compareTasks);
@@ -37,8 +61,9 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
     chooseTeam(assigned && !!teamRows);
     setTitle('');
     setError('');
+    compose(false);
     chooseStage('');
-    setLimit(4);
+    setLimit(pageSize);
   }
   async function submit() {
     if (busy || saving || !title.trim()) return;
@@ -47,13 +72,14 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
     try {
       await create(title.trim());
       setTitle('');
+      compose(false);
       chooseStage('');
       chooseTeam(false);
       const due = day();
       // Keep the newest ordinary task visible even with an overdue backlog.
       setLimit(
         Math.max(
-          4,
+          pageSize,
           1 + rows.filter((r) => r.data.status !== 'مكتملة' && r.data.due && r.data.due <= due).length,
         ),
       );
@@ -65,103 +91,101 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
     }
   }
   return (
-    <section className="panel slab my-tasks" aria-label="مهامي">
-      <div className="slab-title">
-        <h2>
-          <ListChecks size={20} aria-hidden />
-          {team ? 'مهام الفريق' : 'مهامي'}
-        </h2>
-        {teamRows && (
-          <div className="segment" role="group" aria-label="اختيار المهام">
-            {['مهامي', 'الفريق'].map((s, i) => (
+    <section className="panel slab my-tasks" aria-label={team && teamRows ? 'مهام الفريق' : 'مهامي'}>
+      <div className="my-head">
+        {teamRows ? (
+          <div className="my-scope" role="group" aria-label="اختيار المهام">
+            {['مهامي', 'مهام الفريق'].map((s, i) => (
               <button
                 key={s}
                 aria-pressed={team === !!i}
                 onClick={() => {
                   chooseTeam(!!i);
                   chooseStage('');
-                  setLimit(4);
+                  setLimit(pageSize);
                 }}
               >
                 {s}
               </button>
             ))}
           </div>
+        ) : (
+          <h2>مهامي</h2>
         )}
-        <button className="k-board-link" onClick={all}>
-          لوحة المهام <ArrowUpLeft size={15} />
-        </button>
+        <label className="my-filter">
+          <SlidersHorizontal size={14} />
+          {stage || 'غير مكتملة'}
+          <span>{count(list.length)}</span>
+          <ChevronDown size={14} />
+          <select
+            aria-label={team && teamRows ? 'حالة مهام الفريق' : 'حالة مهامي'}
+            value={stage}
+            onChange={(e) => {
+              chooseStage(e.target.value);
+              setLimit(pageSize);
+            }}
+          >
+            {['', ...taskStages, 'متأخرة'].map((s) => (
+              <option key={s} value={s}>
+                {s || 'غير مكتملة'} ·{' '}
+                {count(
+                  !s
+                    ? pending.length
+                    : s === 'متأخرة'
+                      ? late
+                      : current.filter((r) => r.data.status === s).length,
+                )}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <input
-          ref={field}
-          aria-label="عنوان مهمة اليوم"
-          placeholder="أضف لنفسك مهمة سريعة لليوم…"
-          maxLength={250}
-          required
-          value={title}
-          readOnly={saving}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            setError('');
+      {adding && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
           }}
-        />
-        <button className="primary" disabled={busy || saving || !title.trim()} type="submit">
-          <Plus size={17} />
-          {saving ? 'حفظ…' : 'إضافة'}
-        </button>
-        <button
-          className="secondary"
-          type="button"
-          disabled={busy || saving}
-          onClick={() => more(title.trim(), revealTask)}
         >
-          {teamRows ? (
-            <>
-              <UserRoundPlus size={16} />
-              إسناد مهمة
-            </>
-          ) : (
-            'مهمة بتفاصيل'
-          )}
-        </button>
-      </form>
+          <input
+            ref={field}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !saving) compose(false);
+            }}
+            aria-label="عنوان مهمة اليوم"
+            placeholder="أضف لنفسك مهمة سريعة لليوم…"
+            maxLength={250}
+            required
+            value={title}
+            readOnly={saving}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setError('');
+            }}
+          />
+          <button className="primary" disabled={busy || saving || !title.trim()} type="submit">
+            <Plus size={17} />
+            {saving ? 'حفظ…' : 'إضافة'}
+          </button>
+          <button
+            className="secondary"
+            type="button"
+            disabled={busy || saving}
+            onClick={() => compose(false)}
+          >
+            إلغاء
+          </button>
+        </form>
+      )}
       {error && (
         <p role="alert" className="late">
           {error}
         </p>
       )}
-      <div className="k-tabs" role="group" aria-label="حالة مهامي">
-        {['', ...taskStages, ...(late || stage === 'متأخرة' ? ['متأخرة'] : [])].map((s) => (
-          <button
-            key={s}
-            className={s === 'متأخرة' ? 'late' : undefined}
-            aria-pressed={stage === s}
-            onClick={() => {
-              chooseStage(s);
-              setLimit(4);
-            }}
-          >
-            {s || 'غير مكتملة'}{' '}
-            <b>
-              {count(
-                !s
-                  ? pending.length
-                  : s === 'متأخرة'
-                    ? late
-                    : current.filter((r) => r.data.status === s).length,
-              )}
-            </b>
-          </button>
-        ))}
-      </div>
       {!list.length && (
         <p className="k-empty">
+          {!stage && <CheckCheck size={22} />}
           {stage
             ? 'مفيش مهام بالحالة دي.'
             : done.length
@@ -170,11 +194,34 @@ export function MyTasks({ rows, teamRows, all, renderList, create, more, busy }:
         </p>
       )}
       {list.length > 0 && renderList(list.slice(0, limit))}
-      {list.length > limit && (
-        <button className="slab-link" onClick={() => setLimit(limit + 8)}>
-          عرض المزيد ({count(list.length - limit)}) <ChevronDown size={16} />
+      {list.length > pageSize && (
+        <button
+          className="slab-link"
+          onClick={() => setLimit(limit < list.length ? limit + 8 : pageSize)}
+        >
+          {limit < list.length ? 'عرض المزيد (' + count(list.length - limit) + ')' : 'عرض أقل'}{' '}
+          <ChevronDown
+            size={16}
+            style={{ transform: limit >= list.length ? 'rotate(180deg)' : undefined }}
+          />
         </button>
       )}
+      <div className="my-foot">
+        {!adding && (
+          <button className="quick-task" onClick={() => compose(true)}>
+            <Plus size={17} />
+            مهمة سريعة
+          </button>
+        )}
+        <button disabled={busy || saving} onClick={() => more(title.trim(), revealTask)}>
+          <UserRoundPlus size={16} />
+          {teamRows ? 'إسناد مهمة' : 'مهمة بتفاصيل'}
+        </button>
+        <button className="k-board-link" onClick={all}>
+          لوحة المهام
+          <ArrowUpLeft size={15} />
+        </button>
+      </div>
     </section>
   );
 }

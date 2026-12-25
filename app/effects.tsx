@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Volume2, VolumeX, PartyPopper, Trophy, Sparkles, X, Zap } from 'lucide-react';
+import {
+  Volume2,
+  VolumeX,
+  PartyPopper,
+  Trophy,
+  Sparkles,
+  X,
+  Zap,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { asset } from '@/lib/supabase';
 import type { Result } from '@/lib/race';
 import { reached } from '@/lib/race';
@@ -40,10 +49,11 @@ export function cue(type: Cue) {
     void clip.play().catch(() => {});
   } catch {}
 }
-export function Controls() {
+export function Controls({ children }: { children: React.ReactNode }) {
   const previousVolume = useRef(level || 36);
   const [open, set] = useState(false),
     [v, setVol] = useState(level),
+    [tipsOn, setTips] = useState(() => read('show-tips', '0') === '1'),
     [calm, reduce] = useState(still);
   useEffect(() => {
     document.documentElement.dataset.kiraCalm = calm ? 'yes' : 'no';
@@ -75,16 +85,17 @@ export function Controls() {
       <button
         className="round fx-open"
         data-silent
-        aria-label="الصوت والحركة"
-        title="الصوت والحركة"
+        aria-label="تفضيلات العرض والصوت"
+        title="تفضيلات العرض والصوت"
         onClick={() => set(true)}
       >
-        {v ? <Volume2 size={18} /> : <VolumeX size={18} />}
+        <SlidersHorizontal size={18} />
       </button>
       <Dialog open={open} onOpenChange={set}>
         <DialogContent dir="rtl" className="race-dialog fx-dialog">
-          <DialogTitle>الصوت والحركة</DialogTitle>
+          <DialogTitle>تفضيلات العرض والصوت</DialogTitle>
           <DialogDescription>اختياراتك محفوظة على الجهاز ده.</DialogDescription>
+          {children}
           <div className="fx-volume">
             <button
               data-silent
@@ -118,6 +129,17 @@ export function Controls() {
           <label className="fx-calm">
             <input type="checkbox" checked={calm} onChange={(e) => reduce(e.target.checked)} />
             تقليل الحركة والاحتفالات
+          </label>
+          <label className="fx-calm">
+            <input
+              type="checkbox"
+              checked={tipsOn}
+              onChange={(e) => {
+                setTips(e.target.checked);
+                keep('show-tips', e.target.checked ? '1' : '0');
+              }}
+            />
+            رسائل التحفيز عند فتح الأقسام
           </label>
           <button className="primary" onClick={() => set(false)}>
             تم
@@ -210,6 +232,7 @@ const tips = [
   'راجع مسؤوليات الفريق قبل ما تبدأوا الشهر.',
   'راجع مواعيد التحصيل عشان تفضل الصورة واضحة.',
   'خلّص أقرب متابعة وشوف تقدّمك في الترتيب.',
+  'راجع مواعيد الأسبوع وحدّد أولوياتك.',
 ];
 type Board = { people: Result[]; teams: Result[] };
 type Reward = { title: string; note: string; win: boolean; id: number };
@@ -236,7 +259,7 @@ export function Moments({
   const seen = useRef(new Set<number>());
   const [welcome] = useState(() => Math.floor(Math.random() * 3));
   useEffect(() => {
-    if (!enabled || !me || seen.current.has(page)) return;
+    if (!enabled || !me || seen.current.has(page) || read('show-tips', '0') !== '1' || quiet()) return;
     const note =
       page === 0
         ? me.percent >= 100
