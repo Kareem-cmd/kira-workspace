@@ -8,6 +8,7 @@ import './gateway.css';
 import './studio.css';
 import './moment.css';
 import './league.css';
+import './sharp.css';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider forcedTheme="light">

@@ -40,43 +40,317 @@
 .my-tasks form button:disabled {
   opacity: 0.55;
 }
-.my-tasks .task-help {
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.7;
-  margin-top: 9px;
+
+.my-tasks .slab-title {
+  justify-content: flex-start;
+  gap: 14px;
 }
-.my-tasks .task-row {
-  padding: 11px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 0;
+.my-tasks .k-board-link {
+  margin-inline-start: auto;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.k-board-link,
+.k-switch,
+.k-tabs,
+.k-tabs button,
+.k-switch h2,
+.k-switch .segment button,
+.k-column h3,
+.k-item,
+.k-item-body,
+.k-item-end,
+.k-meta,
+.k-meta > span,
+.k-state,
+.k-due,
+.k-tick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.k-tabs {
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.k-tabs button {
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+}
+.k-tabs button[aria-pressed='true'] {
+  border-color: currentColor;
+  color: var(--ink);
+}
+.k-tabs b,
+.k-switch small,
+.k-column b {
+  font-size: 12px;
+  padding: 1px 6px;
+  color: var(--ink);
+  background: var(--tint);
+}
+.k-tabs > .late {
+  margin-inline-start: auto;
+}
+.k-switch {
+  margin: 0 0 14px;
+  justify-content: space-between;
+}
+.k-switch h2 {
+  font-size: 18px;
+  gap: 10px;
+  font-weight: 750;
+}
+:is(.k-switch, .my-tasks) .segment button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px var(--line);
+}
+.k-list:not(.compact) {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding-inline: 18px;
+}
+.k-list {
+  container-type: inline-size;
+}
+.k-board {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+:is(.k-item, .k-column) {
+  --stage: var(--text-muted);
+}
+:is(.k-item, .k-column)[data-state='1'] {
+  --stage: var(--ink);
+}
+:is(.k-item, .k-column)[data-state='2'] {
+  --stage: var(--success);
+}
+.k-column {
+  background: color-mix(in srgb, var(--paper) 67%, transparent);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--stage);
+  min-height: 260px;
   transition: background 0.18s;
 }
-.my-tasks .task-row:first-child {
-  margin-top: 12px;
+.k-column h3 {
+  font-size: 15px;
+  justify-content: space-between;
+  color: var(--stage);
+  font-weight: 750;
+  padding-bottom: 8px;
 }
-.my-tasks .task-text small {
-  display: none;
+.k-column b,
+.k-state {
+  color: var(--stage);
+  background: color-mix(in srgb, var(--stage) 9%, transparent);
 }
-.my-tasks .task-check {
-  width: 25px;
-  height: 25px;
-  border-radius: 50%;
+.k-column.over {
+  background: var(--tint);
+  outline: 1px dashed var(--ink);
+  outline-offset: -6px;
 }
-.my-tasks .task-check:hover {
-  box-shadow: 0 0 0 5px var(--tint);
+.k-item {
+  justify-content: space-between;
+  gap: 15px;
+  padding: 15px 0;
+  transition:
+    box-shadow 0.2s,
+    opacity 0.15s;
 }
-.my-tasks .task-check.done + .task-text b {
+.k-item + .k-item {
+  border-top: 1px solid var(--line);
+}
+.k-item-body {
+  align-items: flex-start;
+  gap: 11px;
+  flex: 1;
+}
+.k-item-body strong {
+  display: block;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.k-item[data-state='2'] .k-item-body strong {
+  color: var(--text-muted);
   text-decoration: line-through;
+}
+.k-open {
+  text-align: start;
+  min-width: 0;
+  flex: 1;
+}
+.k-open:hover strong {
+  color: var(--ink);
+}
+.k-item-end,
+.k-meta {
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
   color: var(--text-muted);
 }
-.my-tasks .task-text:hover b {
+.k-meta {
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.k-meta span {
+  gap: 4px;
+}
+.k-meta svg {
+  flex-shrink: 0;
+}
+.k-receipt.sent {
+  color: var(--success);
+}
+.k-receipt:not(.sent) {
+  color: var(--caution);
+}
+.k-receipt.failed,
+.k-item .late,
+.k-tabs .late {
   color: var(--ink);
+  font-weight: 700;
+}
+.k-tick {
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  flex: none;
+  margin-top: 2px;
+  border: 1.5px solid color-mix(in srgb, var(--text-muted) 62%, transparent);
+  color: transparent;
+}
+.k-tick:hover:enabled {
+  background: var(--tint);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.k-tick[aria-checked='true'] {
+  background: var(--success);
+  color: var(--surface);
+  border-color: transparent;
+}
+.k-tick:disabled {
+  opacity: 0.5;
+}
+.k-state {
+  position: relative;
+  font-weight: 700;
+  justify-content: center;
+  min-width: 100px;
+  padding: 5px 10px;
+}
+.k-state select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.k-state:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.k-column .k-item {
+  background: var(--surface);
+  margin-top: 11px;
+  border: 1px solid var(--line);
+  padding: 15px;
+  display: block;
+  box-shadow: var(--raise);
+}
+.k-column .k-item[draggable='true'] {
+  cursor: grab;
+}
+.k-column .k-item:hover {
+  border-color: color-mix(in srgb, var(--stage) 50%, transparent);
+}
+.k-column .k-item.dragging {
+  opacity: 0.48;
+}
+.k-column .k-item-end {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  justify-content: space-between;
+}
+.k-column .k-meta {
+  margin-top: 9px;
+}
+.k-grip {
+  color: var(--text-muted);
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.k-track {
+  height: 3px;
+  margin-top: 14px;
+  background: var(--line);
+}
+.k-track i {
+  display: block;
+  background: var(--stage);
+  height: 100%;
+}
+.k-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+  padding: 20px 0;
+  text-align: center;
+}
+@container (max-width:620px) {
+  .k-list .k-item {
+    display: block;
+  }
+  .k-list .k-item-end {
+    margin-top: 10px;
+    padding-inline-start: 32px;
+    justify-content: space-between;
+  }
+  .k-list .k-state {
+    min-width: 0;
+  }
+}
+@media (max-width: 1000px) {
+  .k-board {
+    gap: 9px;
+  }
+  .k-column,
+  .k-column .k-item {
+    padding: 10px;
+  }
+}
+@media (max-width: 800px) {
+  .k-board {
+    grid-template-columns: 1fr;
+  }
+  .k-column {
+    min-height: auto;
+  }
+  .k-column h3 {
+    padding-bottom: 2px;
+  }
 }
 @media (max-width: 620px) {
   .panel.my-tasks {
+    padding: 15px;
     margin-bottom: 14px;
-    padding: 16px;
+  }
+  .my-tasks .slab-title {
+    gap: 9px;
   }
   .my-tasks .segment button {
     padding: 5px 8px;
@@ -90,7 +364,17 @@
     font-size: 13px;
     padding-inline: 9px;
   }
-  .my-tasks .task-text {
-    min-width: 46%;
+  .my-tasks .k-board-link {
+    font-size: 12px;
+  }
+  .k-tabs {
+    gap: 10px;
+    font-size: 12px;
+  }
+  .k-tabs button {
+    gap: 4px;
+  }
+  .k-list:not(.compact) {
+    padding-inline: 12px;
   }
 }

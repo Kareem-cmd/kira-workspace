@@ -208,7 +208,11 @@ export function createTour() {
       const check = schemas[kind].safeParse(p.data);
       if (!check.success) throw Error('راجع الحقول المطلوبة والقيم المُدخلة.');
       const data = check.data;
-      if (kind === 'task') data.completedOn = p.data.completedOn || '';
+      if (kind === 'task') {
+        data.completedOn = p.data.completedOn || '';
+        data.assignedBy = me.name;
+        data.steps = p.data.steps || [];
+      }
       if (kind === 'settings' && p.data.league) data.league = structuredClone(p.data.league);
       if (kind === 'deal') {
         if (data.stage === 'مفقودة' && !data.lostReason.trim()) throw Error('أدخل سبب الخسارة.');
@@ -241,7 +245,8 @@ export function createTour() {
       const r = rows.find((x) => x.id === id)!;
       Object.assign(r, {
         data,
-        owner: personal ? (p.id ? r.owner : me.email) : p.owner || me.email,
+        ...(kind === 'task' ? { fileCount: p.sampleFiles ?? r.fileCount ?? 0 } : {}),
+        owner: p.owner || me.email,
         clientId: p.clientId || '',
         version: r.version + 1,
         updatedAt: stamp(),

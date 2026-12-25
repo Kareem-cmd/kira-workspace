@@ -44,6 +44,10 @@ import { Editor, Pick, type Edit } from './editor';
 import { day, stages, roles, docKinds, totals, money, canWrite, type Row, type Kind } from '@/lib/model';
 import { DocumentPreview } from './document-preview';
 import { importLegacy } from '@/lib/import-legacy';
+import { TaskRows, TasksView } from './task-board';
+import { TaskEditor } from './task-editor';
+import { canManageTask, overdue, compareTasks, taskLink } from '@/lib/tasks';
+import { taskMail, updateFiles, clearSamples } from '@/lib/task-files';
 import { MyTasks } from './my-tasks';
 import { Finance } from './finance';
 import { ThemePicker, Overview, Status, Finder, matches, labels } from './enhancements';
@@ -57,7 +61,7 @@ const nav = [
   ['الفريق والتقارير', ChartNoAxesCombined],
   ['الإعدادات', Settings],
   ['مالية الشركة', Wallet],
-  ['المتابعات', ClipboardCheck],
+  ['المهام', ClipboardCheck],
 ] as const;
 const nums = (n: number) => new Intl.NumberFormat('ar-EG').format(n);
 function EmptyState({
@@ -164,8 +168,8 @@ export default function Workspace({
       />
     ) : null;
   const canEdit = (r: Row) =>
-    r.kind === 'task' && !r.clientId
-      ? !!me && (r.owner === me.email || me.role === 'admin')
+    r.kind === 'task'
+      ? !!me && canManageTask(me, r)
       : allowed(r.kind) &&
         (me?.role !== 'sales' || (r.owner === me?.email && r.data.docKind !== 'invoice'));
   const showCommercial = !!me && me.role !== 'delivery';
@@ -228,6 +232,34 @@ export default function Workspace({
     setEdit(null);
     find(false);
   }, [me?.email, me?.role]);
+  const sendingTask = useRef(0);
+  const retryMail =
+    !tour && me?.role === 'admin' && tasks.some((r) => r.mail === 'pending' || r.mail === 'retry');
+  useEffect(() => {
+    if (tour) return () => clearSamples();
+    if (!retryMail) return;
+    const id = setInterval(async () => {
+      if (document.hidden || !navigator.onLine || sendingTask.current) return;
+      sendingTask.current++;
+      try {
+        if ((await taskMail(null)) === 'sent') await load(true);
+      } finally {
+        sendingTask.current--;
+      }
+    }, 40000);
+    return () => clearInterval(id);
+  }, [retryMail, tour, me?.email]);
+  useEffect(() => {
+    if (!me || tour || loading || error) return;
+    const url = new URL(window.location.href);
+    const id = taskLink(url.search);
+    if (!id) return;
+    url.searchParams.delete('task');
+    window.history.replaceState(window.history.state, '', url.href);
+    const r = rows.find((r) => r.kind === 'task' && r.id === id);
+    if (r && canManageTask(me, r)) setEdit({ kind: 'task', row: r });
+    else toast.error('المهمة مش متاحة للحساب الحالي. اتأكد من البريد اللي دخلت بيه.');
+  }, [me?.email, me?.role, loading, tour, error, rows]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -296,12 +328,25 @@ export default function Workspace({
     return store.saveRecord(p);
   }
   async function save(p: any) {
-    const { quickCompletion, newMember, ...payload } = p;
+    const { quickCompletion, newMember, added = [], removed = [], ...payload } = p;
     const recipient = automaticInvite(p, tour);
     if (recipient && sendingRef.current) throw Error('استنى لحد ما إرسال الدعوة الحالية يخلص.');
     const old = rows.find((r) => r.id === payload.id);
     if (payload.kind === 'task') payload.data = withCompletion(payload.data, old, day());
-    await mutate(payload);
+    if (tour && payload.kind === 'task')
+      payload.sampleFiles = (old?.fileCount || 0) + added.length - removed.length;
+    const saved = await mutate(payload);
+    let notified = '',
+      failed: string[] = [];
+    if (payload.kind === 'task' && saved?.id) {
+      sendingTask.current++;
+      try {
+        if (added.length || removed.length) failed = await updateFiles(saved.id, added, removed, tour);
+        if (!tour && saved.notify) notified = await taskMail(saved.id);
+      } finally {
+        sendingTask.current--;
+      }
+    }
     if (recipient) {
       cue('spark');
       const [refreshed] = await Promise.all([load(true), invite(recipient, true)]);
@@ -315,12 +360,23 @@ export default function Workspace({
     if (!complete && !won) cue('spark');
     else if (payload.owner && payload.owner !== me?.email) cue('pop');
     const refreshed = await load(true);
+    if (failed.length)
+      toast.error('المهمة اتحفظت. راجع المرفقات اللي ما اتحدّثتش', {
+        description: failed.join('، '),
+        duration: 12000,
+      });
+    if (notified === 'sent') toast.success('اتسندت المهمة واتبعث إشعار بالبريد');
+    else if (notified) toast.warning('اتسندت المهمة. تابع حالة الإشعار من لوحة المهام.');
     if (refreshed === false) {
       toast.warning('تم الحفظ، لكن العرض لم يتحدّث بعد. لا تكرّر العملية.');
       return;
     }
     if (p.kind === 'task' && p.id && p.version && p.data.status === 'مكتملة' && quickCompletion) {
-      const back = { ...p, version: p.version + 1, data: { ...p.data, status: 'مفتوحة' } };
+      const back = {
+        ...p,
+        version: p.version + 1,
+        data: { ...p.data, status: old?.data.status || 'مفتوحة' },
+      };
       delete back.quickCompletion;
       toast.success((p.clientId ? 'اكتملت المتابعة' : 'اكتملت المهمة') + (tour ? ' في الجولة' : ''), {
         duration: 6500,
@@ -333,6 +389,7 @@ export default function Workspace({
       });
       return;
     }
+    if (notified || failed.length) return;
     toast.success(tour ? 'تم التعديل في الجولة فقط' : 'تم الحفظ في مساحة كيرا');
   }
   async function quick(r: Row, patch: any) {
@@ -412,9 +469,7 @@ export default function Workspace({
   const openDeals = deals.filter((r) => !['مكتسبة', 'مفقودة'].includes(r.data.stage));
   const closedCount = deals.length - openDeals.length;
   const wonCount = deals.filter((r) => r.data.stage === 'مكتسبة').length;
-  const pendingTasks = tasks
-    .filter((r) => r.data.status !== 'مكتملة')
-    .sort((a, b) => (a.data.due || '9999').localeCompare(b.data.due || '9999'));
+  const pendingTasks = tasks.filter((r) => r.data.status !== 'مكتملة').sort(compareTasks);
   const invoices = docs.filter((r) => r.data.docKind === 'invoice' && r.data.status === 'صادر');
   function toolbar(extra?: React.ReactNode) {
     return (
@@ -443,45 +498,16 @@ export default function Workspace({
       </div>
     );
   }
+  const taskProps = {
+    canEdit,
+    open: openDetail,
+    ownerName,
+    clientName,
+    change: (r: Row, status: string) => void quick(r, { status }),
+    busy,
+  };
   function taskList(list: Row[]) {
-    return list.length ? (
-      <div className="task-list">
-        {list.map((r) => (
-          <div className="task-row" key={r.id}>
-            <button
-              className={'task-check ' + (r.data.status === 'مكتملة' ? 'done' : '')}
-              aria-label={
-                r.clientId
-                  ? r.data.status === 'مكتملة'
-                    ? 'إعادة فتح المتابعة'
-                    : 'إتمام المتابعة'
-                  : (r.data.status === 'مكتملة' ? 'إعادة فتح المهمة ' : 'إتمام المهمة ') + r.data.title
-              }
-              disabled={!canEdit(r) || busy}
-              onClick={() => quick(r, { status: r.data.status === 'مكتملة' ? 'مفتوحة' : 'مكتملة' })}
-            >
-              {r.data.status === 'مكتملة' && <Check size={14} />}
-            </button>
-            <button className="task-text" onClick={() => openDetail(r)}>
-              <b>{r.data.title}</b>
-              <small>
-                {r.clientId ? clientName(r.clientId) : 'مهمة عادية'} · {ownerName(r.owner)}
-              </small>
-            </button>
-            <span
-              className={
-                r.data.due && r.data.due < today && r.data.status !== 'مكتملة' ? 'late' : 'muted'
-              }
-            >
-              {r.data.due || 'بدون موعد'}
-            </span>
-            {r.data.priority === 'عاجلة' && <Badge text="عاجلة" />}
-          </div>
-        ))}
-      </div>
-    ) : (
-      <EmptyState title="كل شيء تحت السيطرة" text="لا توجد متابعات في هذه القائمة." />
-    );
+    return <TaskRows list={list} compact {...taskProps} />;
   }
   function docList(list: Row[]) {
     return list.length ? (
@@ -764,7 +790,7 @@ export default function Workspace({
                             'حالة الاتصال حسب آخر ٤٥ ثانية من النشاط في تبويب ظاهر',
                             'هوية الاستوديو والخدمات والنسخ الاحتياطي',
                             'المصروفات والمرتبات والأصول والمستحقات',
-                            pendingTasks.filter((r) => r.data.due && r.data.due < today).length +
+                            pendingTasks.filter((r) => overdue(r, today)).length +
                               ' متأخرة من ' +
                               pendingTasks.length +
                               ' متابعة مفتوحة',
@@ -810,7 +836,9 @@ export default function Workspace({
                     addTask={() => add('task')}
                     myTasks={
                       <MyTasks
-                        rows={tasks.filter((r) => !r.clientId && r.owner === me.email)}
+                        rows={tasks.filter((r) => r.owner === me.email)}
+                        teamRows={me.role === 'admin' ? tasks : undefined}
+                        all={() => go(8)}
                         busy={busy}
                         renderList={taskList}
                         create={async (title) =>
@@ -839,13 +867,14 @@ export default function Workspace({
                     {toolbar(
                       <>
                         <Pick
-                          label="حالة المتابعة"
+                          label="حالة المهمة"
                           value={filter}
                           onChange={setFilter}
                           options={[
                             { value: '', label: 'كل المهام والمتابعات' },
                             'بدون عميل',
                             'مفتوحة',
+                            'قيد التنفيذ',
                             'متأخرة',
                             'اليوم',
                             'عاجلة',
@@ -861,22 +890,21 @@ export default function Workspace({
                         </button>
                       </>,
                     )}
-                    <section className="panel">
-                      {taskList(
-                        [...pendingTasks, ...tasks.filter((r) => r.data.status === 'مكتملة')]
-                          .filter(matching)
-                          .filter(
-                            (r) =>
-                              !filter ||
-                              (filter === 'بدون عميل' && !r.clientId) ||
-                              r.data.status === filter ||
-                              (r.data.status !== 'مكتملة' &&
-                                ((filter === 'متأخرة' && r.data.due && r.data.due < today) ||
-                                  (filter === 'اليوم' && r.data.due === today) ||
-                                  (filter === 'عاجلة' && r.data.priority === 'عاجلة'))),
-                          ),
-                      )}
-                    </section>
+                    <TasksView
+                      {...taskProps}
+                      list={tasks
+                        .filter(matching)
+                        .filter(
+                          (r) =>
+                            !filter ||
+                            (filter === 'بدون عميل' && !r.clientId) ||
+                            r.data.status === filter ||
+                            (r.data.status !== 'مكتملة' &&
+                              ((filter === 'متأخرة' && overdue(r, today)) ||
+                                (filter === 'اليوم' && r.data.due === today) ||
+                                (filter === 'عاجلة' && r.data.priority === 'عاجلة'))),
+                        )}
+                    />
                   </>
                 )}
                 {page === 7 && ['admin', 'finance'].includes(me.role) && (
@@ -1696,17 +1724,30 @@ export default function Workspace({
               </SheetContent>
             </Sheet>
           )}
-          {edit && me && (
-            <Editor
-              key={edit.kind + (edit.row?.id || edit.row?.email || 'new')}
-              edit={edit}
-              rows={rows}
-              members={members}
-              me={me}
-              onClose={() => setEdit(null)}
-              onSave={save}
-            />
-          )}
+          {edit &&
+            me &&
+            (edit.kind === 'task' ? (
+              <TaskEditor
+                key={edit.row?.id || 'new'}
+                edit={edit}
+                me={me}
+                rows={rows}
+                members={members}
+                tour={tour}
+                close={() => setEdit(null)}
+                save={save}
+              />
+            ) : (
+              <Editor
+                key={edit.kind + (edit.row?.id || edit.row?.email || 'new')}
+                edit={edit}
+                rows={rows}
+                members={members}
+                me={me}
+                onClose={() => setEdit(null)}
+                onSave={save}
+              />
+            ))}
           {preview && rows.some((r) => r.id === preview.id) && (
             <DocumentPreview
               allowInvoice={me.role !== 'sales'}

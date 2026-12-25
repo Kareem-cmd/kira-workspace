@@ -1,0 +1,307 @@
+/* A single cut for the UI in every Kira theme. Keep the artwork, charts and presence dots circular. */
+:root {
+  --radius: 2px;
+  --radius-lg: 2px;
+  --radius-md: 2px;
+  --radius-sm: 1px;
+}
+html:root
+  body
+  :is(
+    button,
+    input,
+    textarea,
+    select,
+    article,
+    aside,
+    section,
+    main,
+    header,
+    footer,
+    nav,
+    fieldset,
+    form,
+    table,
+    td,
+    th,
+    li,
+    ol,
+    ul,
+    figure,
+    details,
+    summary,
+    progress,
+    dialog,
+    div,
+    a,
+    label,
+    strong,
+    b,
+    span,
+    small,
+    [data-slot],
+    [data-sonner-toast]
+  ):not(
+    :is(
+      .target-sun,
+      .medallion,
+      .medallion *,
+      .reward-icon,
+      .orbit,
+      .online-dot,
+      .timeline-dot,
+      .stage-dot,
+      .ring,
+      .ring > span,
+      .insight-ring,
+      .ribbons *,
+      .face,
+      .avatar,
+      .mini-avatar,
+      .plot i,
+      .events i,
+      .health i,
+      .reward-card button,
+      .award-rain *,
+      [role='switch'],
+      [role='switch'] *
+    )
+  ) {
+  border-radius: 2px !important;
+}
+html
+  body
+  :is(
+    .panel,
+    .rail,
+    .studio,
+    .gateway,
+    .editor,
+    .document-dialog,
+    .client-sheet,
+    .race-dialog,
+    .finder,
+    .k-column,
+    .k-item,
+    .moment,
+    .slab,
+    .league,
+    [data-slot='popover-content'],
+    [data-slot='select-content']
+  ) {
+  border-radius: 0 !important;
+}
+html body .rail nav button {
+  position: relative;
+}
+html body .rail nav button.active:before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: currentColor;
+}
+html body .editor {
+  border-block-start: 3px solid var(--ink);
+}
+html body .editor.k-task-editor {
+  width: min(96vw, 700px);
+  max-width: 700px !important;
+  max-height: 93dvh;
+  background: var(--surface) !important;
+}
+.k-task-editor [data-slot='dialog-header'] {
+  padding-block: 17px 13px;
+  gap: 6px;
+}
+.k-task-editor [data-slot='dialog-title'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.k-task-kicker {
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  direction: ltr;
+  font: 700 11px/1.4 system-ui;
+  letter-spacing: 0.14em;
+  color: var(--ink);
+}
+.k-task-editor form {
+  padding-block: 16px 0;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 90px;
+}
+.k-task-editor .form-grid {
+  gap: 13px 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.k-task-editor .wide {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.k-task-editor .field {
+  gap: 5px;
+}
+.k-task-editor .field :is(input, .pick),
+.k-read {
+  min-height: 41px;
+  padding: 6px 12px;
+}
+.k-task-editor .field .k-title-input {
+  font-size: 17px;
+  font-weight: 700;
+  padding-block: 10px;
+}
+.k-task-editor .field textarea {
+  min-height: 74px;
+}
+.k-read,
+.k-mail-note,
+.k-add-step,
+.k-file,
+.k-file > *:first-child,
+.k-checklist h3,
+.k-uploads h3,
+.k-drop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-width: 0;
+}
+.k-task-editor :is(svg, small) {
+  flex: none;
+}
+.k-read,
+.k-mail-note {
+  padding: 8px 12px;
+  background: var(--tint);
+  color: var(--ink);
+  border-inline-start: 2px solid;
+}
+.k-task-editor :is(.k-checklist, .k-uploads) h3 {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.k-task-editor small {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-inline-start: auto;
+  font-weight: 500;
+}
+.k-add-step,
+.k-file {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  margin-bottom: 6px;
+}
+.k-add-step input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: none;
+}
+.k-file > *:first-child {
+  flex: 1;
+  padding: 6px 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.k-file label:has(:checked) span {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.k-file input {
+  accent-color: var(--ink);
+}
+.k-file :disabled {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.k-file button:last-child,
+.k-add-step button {
+  color: var(--ink);
+  padding: 7px;
+}
+.k-drop {
+  justify-content: center;
+  width: 100%;
+  flex-wrap: wrap;
+  background: var(--tint);
+  padding: 13px;
+  color: var(--ink);
+  border: 1px dashed color-mix(in srgb, var(--ink) 47%, transparent);
+  font-weight: 700;
+}
+.k-drop:hover,
+.k-add-step:focus-within,
+.k-file:hover {
+  border-color: var(--ink);
+}
+.k-task-editor .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--surface);
+  margin-top: 18px;
+  padding: 14px 0;
+  box-shadow: 0 -6px 12px var(--surface);
+  border-color: var(--line);
+}
+.k-task-editor .form-error {
+  color: var(--ink);
+  font-size: 14px;
+  margin-block: 8px;
+}
+@media (max-width: 600px) {
+  .k-task-editor form {
+    padding: 12px 14px 0;
+  }
+  .k-task-editor .form-grid {
+    gap: 12px 8px;
+  }
+  .k-task-editor .field :is(input, .pick),
+  .k-read {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .k-task-editor .field > span {
+    font-size: 12px;
+  }
+  .k-task-editor .field .pick {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .k-task-editor .k-drop small {
+    margin: auto;
+    flex: 0 1 100%;
+  }
+  .k-task-editor [data-slot='dialog-header'] {
+    padding-block: 12px;
+  }
+  .k-task-editor .form-actions {
+    padding-block: 9px;
+  }
+  .k-task-editor .form-actions .primary {
+    flex: 1;
+    justify-content: center;
+  }
+  .k-task-kicker {
+    font-size: 9px;
+  }
+}
+@media (max-width: 355px) {
+  .k-task-editor .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .k-task-kicker {
+    display: none;
+  }
+}

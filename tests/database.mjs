@@ -5,6 +5,13 @@ const db = new PGlite();
 await db.exec(
   `create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz); create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;`,
 );
+await db.exec(`create role service_role;
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(bucket_id text,name text);
+alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated;
+grant select,insert,delete on storage.objects to authenticated;`);
 const sql = (
   await fs.readFile(
     new URL('../supabase/migrations/202610080001_kira_workspace.sql', import.meta.url),
@@ -19,6 +26,7 @@ for (const migration of [
   'supabase/migrations/20261224150813_shared_monthly_standings.sql',
   'supabase/migrations/20261224161845_standalone_tasks.sql',
   'supabase/migrations/20261225113239_delivery_workspace_visibility.sql',
+  'supabase/migrations/20261225114446_task_assignments.sql',
 ]) {
   await db.exec(await fs.readFile(new URL('../' + migration, import.meta.url), 'utf8'));
 }
@@ -531,6 +539,87 @@ console.log(
     'PASS: accepted account needs an active membership, delivery feed and settings isolation, deactivation.',
   );
 }
+{
+  const payload = {
+    title: 'Assignment',
+    due: '2026-12-31',
+    dueTime: '13:00',
+    status: 'مفتوحة',
+    priority: 'عاجلة',
+    notes: 'Review',
+    assignedBy: 'injected',
+  };
+  const deliver = 'delivery@example.test',
+    finance = 'finance@example.test';
+  const dispatch = async (actor, id, receipt = null) =>
+    (await db.query('select public.kira_task_dispatch($1,$2,$3) as j', [ids[actor], id, receipt]))
+      .rows[0].j;
+  await as('admin');
+  const { id, notify } = await save('task', payload, '', { owner: deliver, assign: true });
+  assert.equal(notify, true);
+  const file = id + '/00000000-0000-4000-8000-000000000004_dGVzdA.pdf';
+  const upload = (path) => db.query("insert into storage.objects values('kira-tasks',$1)", [path]);
+  const files = async () => (await db.query('select * from storage.objects')).rows.length;
+  await upload(file);
+  await rejects(() => upload(file + '.html'), /row-level security/);
+  await rejects(() => dispatch('admin', id), /permission denied/);
+  await db.exec('reset role;set role service_role');
+  await rejects(() => dispatch('sales', id), /Admin required/);
+  const first = await dispatch('admin', id);
+  assert.equal(first.email, deliver);
+  assert.equal(first.by, 'admin');
+  assert.equal(first.time, '13:00');
+  assert.deepEqual(await dispatch('admin', id), {});
+  assert.equal((await dispatch('admin', id, first.receipt)).done, true);
+  await as('sales');
+  assert.equal(await files(), 0);
+  await rejects(() => upload(file), /row-level security/);
+  await rejects(
+    () => save('task', payload, '', { id, version: 1, assign: true, owner: 'sales@example.test' }),
+    /غير مسموح/,
+  );
+  assert(!(await state()).rows.some((r) => r.id === id));
+  await as('delivery');
+  let row = (await state()).rows.find((r) => r.id === id);
+  assert.equal(row.fileCount, 1);
+  assert.equal(await files(), 1);
+  assert.equal(row.owner, deliver);
+  const moved = await save('task', { ...payload, status: 'قيد التنفيذ' }, '', {
+    id,
+    version: 1,
+    assign: true,
+    owner: finance,
+  });
+  assert.equal(moved.notify, false);
+  row = (await state()).rows.find((r) => r.id === id);
+  assert.equal(row.owner, deliver);
+  assert.equal(row.data.status, 'قيد التنفيذ');
+  await as('admin');
+  assert.equal((await state()).rows.find((r) => r.id === id).mail, 'sent');
+  await rejects(() => save('task', payload, '', { owner: 'unknown@example.test' }), /نشط/);
+  await rejects(() => save('task', { ...payload, dueTime: '25:89' }), /وقت/);
+  const switched = await save('task', payload, '', { id, version: 2, owner: finance, assign: true });
+  assert.equal(switched.notify, true);
+  await as('delivery');
+  assert.equal(await files(), 0);
+  await as('finance');
+  assert.equal(await files(), 1);
+  await save('task', { ...payload, status: 'مكتملة' }, '', { id, version: 3 });
+  await as('admin');
+  assert.equal((await state()).rows.find((r) => r.id === id).mail, null);
+  const linked = await save('task', payload, c.id, { owner: finance, assign: true });
+  await as('finance');
+  await save('task', { ...payload, status: 'قيد التنفيذ' }, c.id, { id: linked.id, version: 1 });
+  await as('admin');
+  const ownTask = await save('task', payload);
+  assert.equal(ownTask.notify, false);
+  await db.exec('reset role;set role service_role');
+  assert.deepEqual(await dispatch('admin', id), {});
+  assert.equal((await dispatch('admin', linked.id)).email, finance);
+  console.log(
+    'PASS: task assignment, in-progress, private files, reassignment, queue leases and financial role.',
+  );
+}
 await db.close();
 const { financeSummary } = await import('../lib/finance.ts');
 const fr = (kind, amount, status = 'pending', currency = 'EGP', date = '2026-10-01', paidDate = '') => ({
@@ -845,4 +934,25 @@ console.log(
   console.log(
     'PASS: member invite gating, role checks, fixed site, mail failures, duplicate accounts and invite-only password callback.',
   );
+}
+
+{
+  const { validateAttachment, prettyFileName, compareTasks, overdue, taskLink } = await import(
+    '../lib/tasks.ts'
+  );
+  const id = '12345678-abcd-4321-8234-123456789abc';
+  const file = { name: 'مراجعة تصميم كيرا.pdf', size: 1024 };
+  const { encoded } = validateAttachment(file);
+  assert.equal(prettyFileName(id + '_' + encoded), file.name);
+  assert.throws(() => validateAttachment({ ...file, size: 10485761 }));
+  assert.throws(() => validateAttachment({ ...file, name: 'a.html' }));
+  assert.equal(taskLink('?task=' + id), id);
+  assert.equal(taskLink('?task=invalid'), null);
+  const a = { data: { status: 'قيد التنفيذ', due: '2026-12-30', dueTime: '12:00' } };
+  const b = { data: { status: 'مكتملة', due: '2026-12-01' } };
+  assert.ok(compareTasks(a, b) < 0);
+  assert.equal(overdue(a, '2026-12-30', '12:01'), true);
+  assert.equal(overdue(a, '2026-12-30', '11:59'), false);
+  assert.equal(overdue(b, '2026-12-30', '12:01'), false);
+  console.log('PASS: Arabic filenames, file limits, deep links, sorting and deadlines.');
 }

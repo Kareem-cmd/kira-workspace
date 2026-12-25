@@ -1,3 +1,4 @@
+import { overdue } from '@/lib/tasks';
 import { Count } from './effects';
 import { Focus } from './focus';
 import { useEffect, useState, useId } from 'react';
@@ -428,7 +429,7 @@ export function Overview({
     unpaid = of('document').filter(
       (r) => r.data.docKind === 'invoice' && r.data.status === 'صادر' && balance(r) > 0,
     );
-  const late = (r: Row) => r.data.due && r.data.due < today;
+  const late = (r: Row) => (r.kind === 'task' ? overdue(r, today) : r.data.due && r.data.due < today);
   const cards = [
     {
       title: 'العملاء',
@@ -542,11 +543,7 @@ export function Overview({
           <div className="agenda-list">
             {agenda.slice(0, 5).map((r) => {
               const Icon = icons[r.kind] || Clock3;
-              const task =
-                r.kind === 'task' &&
-                (r.clientId
-                  ? me.role !== 'finance' && (me.role !== 'sales' || r.owner === me.email)
-                  : me.role === 'admin' || r.owner === me.email);
+              const task = r.kind === 'task' && (me.role === 'admin' || r.owner === me.email);
               return (
                 <div className="agenda-row" key={r.id}>
                   {task ? (

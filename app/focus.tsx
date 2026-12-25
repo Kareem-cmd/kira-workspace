@@ -28,11 +28,7 @@ export function Focus({ rows, me, due, name, open, drill, go, addTask, mine, bus
   const isClear = finished > 0 && !remaining;
   const deadline = due.filter((r) => selected(r) && r.kind !== 'task' && r.data.due <= end)[0];
   const first = remaining ? plan[0] : deadline;
-  const canFinish =
-    first?.kind === 'task' &&
-    (first.clientId
-      ? canWrite(me.role, 'task') && (me.role !== 'sales' || first.owner === me.email)
-      : me.role === 'admin' || first.owner === me.email);
+  const canFinish = first?.kind === 'task' && (me.role === 'admin' || first.owner === me.email);
   const [reward, celebrate] = useState(false);
   const last = useRef({
     week,
