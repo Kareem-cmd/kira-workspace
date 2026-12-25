@@ -18,6 +18,7 @@ for (const migration of [
   'supabase/migrations/20261224113454_private_rpc_boundary.sql',
   'supabase/migrations/20261224150813_shared_monthly_standings.sql',
   'supabase/migrations/20261224161845_standalone_tasks.sql',
+  'supabase/migrations/20261225113239_delivery_workspace_visibility.sql',
 ]) {
   await db.exec(await fs.readFile(new URL('../' + migration, import.meta.url), 'utf8'));
 }
@@ -455,6 +456,79 @@ console.log(
   assert.equal((await state()).rows.find((r) => r.id === created.finance).owner, 'finance@example.test');
   console.log(
     'PASS: standalone tasks, four roles, visibility, ownership, version and link checks, points and reopening.',
+  );
+}
+{
+  await as('admin');
+  const account = 'outsider@example.test';
+  const changeMember = async (role, active) =>
+    call({ action: 'member', member: { name: 'Test Member', email: account, role, active } });
+  const projectClient = await save('client', { name: 'Permitted client', status: 'نشط' });
+  const other = await save('client', { name: 'Other client', status: 'نشط' });
+  const studio = (await state()).rows.find((r) => r.kind === 'settings');
+  await save('settings', { ...studio.data, bank: 'SAMPLE_BANK_ONLY', iban: 'SAMPLE_IBAN_ONLY' }, '', {
+    id: studio.id,
+    version: studio.version,
+  });
+  await save('service', { name: 'SAMPLE_SERVICE_ONLY', price: 500, currency: 'EGP' });
+  await save(
+    'deal',
+    { title: 'SAMPLE_DEAL_ONLY', stage: 'جديد', value: 5100, currency: 'EGP' },
+    projectClient.id,
+  );
+  await save(
+    'document',
+    {
+      title: 'SAMPLE_PROPOSAL_ONLY',
+      docKind: 'proposal',
+      currency: 'EGP',
+      items: [{ name: 'example', qty: 1, price: 2000 }],
+      discount: 0,
+      taxRate: 0,
+      status: 'مسودة',
+      date: '2026-10-08',
+    },
+    projectClient.id,
+  );
+  await changeMember('delivery', 1);
+  await as('outsider');
+  const firstLogin = await state();
+  assert.equal(firstLogin.me.email, account);
+  assert.equal(firstLogin.me.role, 'delivery');
+  assert.equal(firstLogin.rows.filter((r) => r.kind === 'client').length, 0);
+  await rejects(() => db.query('select public.kira_finance_list()'), /متاحة للمدير/);
+  await rejects(() => changeMember('admin', 1), /للمدير فقط/);
+  console.log(
+    'Verified accepted user was blocked until membership and could not administer team or view finance.',
+  );
+  await as('admin');
+  await save('project', { title: 'Assigned project', status: 'لم يبدأ' }, projectClient.id, {
+    owner: account,
+  });
+  await as('outsider');
+  const after = await state();
+  assert(!after.rows.some((r) => r.id === other.id));
+  assert(after.rows.some((r) => r.id === projectClient.id));
+  assert(!after.rows.some((r) => ['deal', 'document', 'payment'].includes(r.kind)));
+  assert.doesNotMatch(
+    JSON.stringify(after),
+    /SAMPLE_BANK_ONLY|SAMPLE_IBAN_ONLY|SAMPLE_SERVICE_ONLY|SAMPLE_DEAL_ONLY|SAMPLE_PROPOSAL_ONLY/,
+  );
+  assert(after.activities.some((a) => a.message.includes('Assigned project')));
+  await rejects(() => db.query('select kira_private.member_rows()'), /permission denied/);
+  await as('finance');
+  const authorized = await state();
+  assert.match(JSON.stringify(authorized), /SAMPLE_BANK_ONLY/);
+  assert.match(JSON.stringify(authorized.activities), /SAMPLE_DEAL_ONLY/);
+  assert.match(JSON.stringify(authorized), /SAMPLE_SERVICE_ONLY/);
+  assert.deepEqual(after.scores, authorized.scores);
+  await as('admin');
+  await changeMember('delivery', 0);
+  await as('outsider');
+  await rejects(state, /غير مضاف/);
+  await rejects(() => db.query('select public.kira_heartbeat()'), /غير مضاف/);
+  console.log(
+    'PASS: accepted account needs an active membership, delivery feed and settings isolation, deactivation.',
   );
 }
 await db.close();

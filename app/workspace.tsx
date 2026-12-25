@@ -168,11 +168,12 @@ export default function Workspace({
       ? !!me && (r.owner === me.email || me.role === 'admin')
       : allowed(r.kind) &&
         (me?.role !== 'sales' || (r.owner === me?.email && r.data.docKind !== 'invoice'));
+  const showCommercial = !!me && me.role !== 'delivery';
   const visible = (i: number) =>
     me &&
     (i !== 6 || me.role === 'admin') &&
     (i !== 7 || ['admin', 'finance'].includes(me.role)) &&
-    (![2, 4].includes(i) || me.role !== 'delivery');
+    (![2, 4].includes(i) || showCommercial);
   const leaving = useRef<Animation | null>(null);
   function cancelExit() {
     if (leaving.current) {
@@ -714,7 +715,11 @@ export default function Workspace({
           {error && (
             <div className="error-banner" role="alert">
               <AlertCircle size={18} />
-              <span>{error}</span>
+              <span>
+                {!me && error.includes('غير مضاف لفريق كيرا')
+                  ? 'تسجيل الدخول نجح، لكن البريد مش مضاف للفريق أو عضويته موقوفة. اطلب من المدير إضافة نفس البريد أو تفعيله من «الفريق والتقارير»، وبعدها اضغط «إعادة المحاولة».'
+                  : error}
+              </span>
               <button className="secondary" onClick={() => load(!!me)}>
                 إعادة المحاولة
               </button>
@@ -896,7 +901,7 @@ export default function Workspace({
                               <TableHead>العميل</TableHead>
                               <TableHead>جهة التواصل</TableHead>
                               <TableHead>المسؤول</TableHead>
-                              <TableHead>الفرص</TableHead>
+                              {showCommercial && <TableHead>الفرص</TableHead>}
                               <TableHead>الحالة</TableHead>
                               <TableHead />
                             </TableRow>
@@ -923,9 +928,11 @@ export default function Workspace({
                                     </small>
                                   </TableCell>
                                   <TableCell>{ownerName(r.owner)}</TableCell>
-                                  <TableCell>
-                                    {nums(deals.filter((d) => d.clientId === r.id).length)}
-                                  </TableCell>
+                                  {showCommercial && (
+                                    <TableCell>
+                                      {nums(deals.filter((d) => d.clientId === r.id).length)}
+                                    </TableCell>
+                                  )}
                                   <TableCell>
                                     <Badge text={r.data.status} />
                                   </TableCell>
@@ -944,8 +951,14 @@ export default function Workspace({
                         </Table>
                       ) : (
                         <EmptyState
-                          title="ابدأ بعلاقة جديدة"
-                          text="أضف بيانات العميل مرة واحدة واستخدمها في كل فرصة ومستند."
+                          title={
+                            allowed('client') ? 'ابدأ بعلاقة جديدة' : 'مفيش عملاء مرتبطين بحسابك حاليًا'
+                          }
+                          text={
+                            allowed('client')
+                              ? 'أضف بيانات العميل مرة واحدة واستخدمها في كل فرصة ومستند.'
+                              : 'هنا هتلاقي العملاء المرتبطين بالشغل المسند ليك.'
+                          }
                           action={
                             allowed('client') && (
                               <button className="primary" onClick={() => add('client')}>
@@ -1217,13 +1230,15 @@ export default function Workspace({
                           nums(projects.filter((r) => r.data.status !== 'مكتمل').length),
                         ],
                         ['حسابات مفعّلة', nums(members.filter((m) => m.active).length)],
-                      ].map(([t, v, context]) => (
-                        <div className="metric" key={t}>
-                          <span>{t}</span>
-                          <strong className="money-metric">{v}</strong>
-                          {context && <small>{context}</small>}
-                        </div>
-                      ))}
+                      ]
+                        .slice(showCommercial ? 0 : 2)
+                        .map(([t, v, context]) => (
+                          <div className="metric" key={t}>
+                            <span>{t}</span>
+                            <strong className="money-metric">{v}</strong>
+                            {context && <small>{context}</small>}
+                          </div>
+                        ))}
                     </div>
                     <div className="panel">
                       <div className="panel-title">
@@ -1235,7 +1250,7 @@ export default function Workspace({
                           <TableRow>
                             <TableHead>العضو</TableHead>
                             <TableHead>الدور</TableHead>
-                            <TableHead>الفرص المفتوحة</TableHead>
+                            {showCommercial && <TableHead>الفرص المفتوحة</TableHead>}
                             <TableHead>المتابعات</TableHead>
                             <TableHead>الحساب</TableHead>
                             <TableHead>الاتصال</TableHead>
@@ -1250,9 +1265,11 @@ export default function Workspace({
                                 <small className="cell-sub">{m.email}</small>
                               </TableCell>
                               <TableCell>{roles[m.role]}</TableCell>
-                              <TableCell>
-                                {nums(openDeals.filter((r) => r.owner === m.email).length)}
-                              </TableCell>
+                              {showCommercial && (
+                                <TableCell>
+                                  {nums(openDeals.filter((r) => r.owner === m.email).length)}
+                                </TableCell>
+                              )}
                               <TableCell>
                                 {nums(pendingTasks.filter((r) => r.owner === m.email).length)}
                               </TableCell>
@@ -1293,8 +1310,8 @@ export default function Workspace({
                       </Table>
                     </div>
                     <p className="section-note">
-                      المؤشرات محسوبة من السجلات المتاحة لصلاحياتك. معدل الكسب = المكتسبة ÷ جميع الفرص
-                      المغلقة، عبر كل الفترات.
+                      المؤشرات محسوبة من السجلات المتاحة لصلاحياتك.
+                      {showCommercial && ' معدل الكسب = المكتسبة ÷ جميع الفرص المغلقة، عبر كل الفترات.'}
                     </p>
                   </>
                 )}
@@ -1525,9 +1542,9 @@ export default function Workspace({
                   <Tabs defaultValue="overview" dir="rtl" className="client-tabs">
                     <TabsList variant="line">
                       <TabsTrigger value="overview">النشاط</TabsTrigger>
-                      <TabsTrigger value="deals">الفرص</TabsTrigger>
+                      {showCommercial && <TabsTrigger value="deals">الفرص</TabsTrigger>}
                       <TabsTrigger value="tasks">المتابعات</TabsTrigger>
-                      <TabsTrigger value="documents">المستندات</TabsTrigger>
+                      {showCommercial && <TabsTrigger value="documents">المستندات</TabsTrigger>}
                       <TabsTrigger value="projects">المشروعات</TabsTrigger>
                     </TabsList>
                     <TabsContent value="overview">
@@ -1560,63 +1577,67 @@ export default function Workspace({
                           ))}
                       </div>
                     </TabsContent>
-                    <TabsContent value="deals">
-                      <div className="inline-actions">
-                        {allowed('deal') && (
-                          <button className="secondary" onClick={() => add('deal', selected.id)}>
-                            إضافة فرصة
-                          </button>
-                        )}
-                      </div>
-                      {deals
-                        .filter((r) => r.clientId === selected.id)
-                        .map((r) => (
-                          <div className="related-card" key={r.id}>
-                            <button onClick={() => openDetail(r)}>
-                              <h3>{r.data.title}</h3>
-                              <span>{money(r.data.value, r.data.currency)}</span>
+                    {showCommercial && (
+                      <TabsContent value="deals">
+                        <div className="inline-actions">
+                          {allowed('deal') && (
+                            <button className="secondary" onClick={() => add('deal', selected.id)}>
+                              إضافة فرصة
                             </button>
-                            <Badge text={r.data.stage} />
-                            {r.data.stage === 'مكتسبة' && allowed('project') && (
-                              <button
-                                className="text-button"
-                                onClick={() =>
-                                  add('project', selected.id, {
-                                    title: r.data.title,
-                                    notes: '',
-                                    dealId: r.id,
-                                  })
-                                }
-                              >
-                                بدء مشروع
+                          )}
+                        </div>
+                        {deals
+                          .filter((r) => r.clientId === selected.id)
+                          .map((r) => (
+                            <div className="related-card" key={r.id}>
+                              <button onClick={() => openDetail(r)}>
+                                <h3>{r.data.title}</h3>
+                                <span>{money(r.data.value, r.data.currency)}</span>
                               </button>
-                            )}
-                            {allowed('document') && (
-                              <button
-                                className="text-button"
-                                onClick={() =>
-                                  add('document', selected.id, {
-                                    title: 'عرض سعر · ' + r.data.title,
-                                    dealId: r.id,
-                                    currency: r.data.currency,
-                                    items: [
-                                      { name: r.data.title, details: '', qty: 1, price: r.data.value },
-                                    ],
-                                  })
-                                }
-                              >
-                                عرض سعر
-                              </button>
-                            )}
-                          </div>
-                        ))}
-                    </TabsContent>
+                              <Badge text={r.data.stage} />
+                              {r.data.stage === 'مكتسبة' && allowed('project') && (
+                                <button
+                                  className="text-button"
+                                  onClick={() =>
+                                    add('project', selected.id, {
+                                      title: r.data.title,
+                                      notes: '',
+                                      dealId: r.id,
+                                    })
+                                  }
+                                >
+                                  بدء مشروع
+                                </button>
+                              )}
+                              {allowed('document') && (
+                                <button
+                                  className="text-button"
+                                  onClick={() =>
+                                    add('document', selected.id, {
+                                      title: 'عرض سعر · ' + r.data.title,
+                                      dealId: r.id,
+                                      currency: r.data.currency,
+                                      items: [
+                                        { name: r.data.title, details: '', qty: 1, price: r.data.value },
+                                      ],
+                                    })
+                                  }
+                                >
+                                  عرض سعر
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                      </TabsContent>
+                    )}
                     <TabsContent value="tasks">
                       {taskList(tasks.filter((r) => r.clientId === selected.id))}
                     </TabsContent>
-                    <TabsContent value="documents">
-                      {docList(docs.filter((r) => r.clientId === selected.id))}
-                    </TabsContent>
+                    {showCommercial && (
+                      <TabsContent value="documents">
+                        {docList(docs.filter((r) => r.clientId === selected.id))}
+                      </TabsContent>
+                    )}
                     <TabsContent value="projects">
                       {projects
                         .filter((r) => r.clientId === selected.id)
