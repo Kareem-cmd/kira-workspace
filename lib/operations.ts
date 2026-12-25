@@ -7,6 +7,7 @@ export type Notice = {
   seen: boolean;
   at: string;
   task?: string;
+  lead?: string | null;
   meeting?: string;
 };
 export type Meeting = {

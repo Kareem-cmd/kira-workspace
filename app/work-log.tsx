@@ -290,14 +290,15 @@ export function Inbox({
                     onClick={() => {
                       if (!n.seen) void read(n.id);
                       show(false);
-                      if (n.task) open(n.task);
+                      if (n.lead) open(n.lead);
+                      else if (n.task) open(n.task);
                       else if (n.meeting) meeting(n.meeting);
                     }}
                   >
                     <span>{n.body}</span>
                     <b>{n.title}</b>
                     <small>{localDate(n.at)}</small>
-                    <ArrowUpLeft size={16} />
+                    {(n.task || n.meeting || n.lead) && <ArrowUpLeft size={16} />}
                   </button>
                 ))
               : reminders.map((r) => (

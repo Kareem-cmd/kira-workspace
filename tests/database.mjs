@@ -790,6 +790,72 @@ await db.exec(
     'PASS: admin-only recycle bin, stale changes, group restore, clock stops, portal revocation, payment limits and finance.',
   );
 }
+await db.exec('reset role');
+await db.exec(
+  await fs.readFile(
+    new URL('../supabase/migrations/20261225234704_studio_project_requests.sql', import.meta.url),
+    'utf8',
+  ),
+);
+{
+  const ingest = async (p) =>
+    (await db.query('select public.kira_studio_request($1::jsonb) as x', [JSON.stringify(p)])).rows[0].x;
+  const sample = {
+    id: crypto.randomUUID(),
+    name: 'Client Alpha',
+    phone: '+20 100 000 0000',
+    email: 'alpha@example.test',
+    message: 'Private concept',
+    service: 'Branding',
+  };
+  await db.exec(
+    "insert into kira_private.studio_connector(key_hash) values(sha256(convert_to(repeat('a',64),'UTF8'))); set role anon",
+  );
+  await rejects(() => ingest(sample), /Forbidden/);
+  await rejects(() => db.query('select * from kira_private.studio_receipts'), /permission denied/);
+  await db.query("select set_config('request.headers',$1,false)", [
+    JSON.stringify({ 'x-kira-studio': 'a'.repeat(64) }),
+  ]);
+  assert.equal((await ingest({ check: true })).ready, true);
+  await rejects(() => ingest({ ...sample, email: 'bad' }), /Invalid project/);
+  assert.deepEqual(await ingest(sample), { accepted: true });
+  await ingest(sample);
+  await ingest({
+    ...sample,
+    id: crypto.randomUUID(),
+    email: 'Alpha@example.test',
+    service: 'Marketing',
+  });
+  await as('admin');
+  await rejects(() => ingest(sample), /permission denied/);
+  const initial = await state();
+  const imported = initial.rows.filter((r) => r.kind === 'client' && r.data.email === sample.email);
+  assert.equal(imported.length, 1);
+  const pipeline = initial.rows.filter((r) => r.kind === 'deal' && r.clientId === imported[0].id);
+  assert.equal(pipeline.length, 2);
+  assert.ok(
+    pipeline.every(
+      (r) => r.data.stage === 'جديد' && r.data.value === 0 && r.data.notes.includes(sample.message),
+    ),
+  );
+  for (const role of ['admin', 'sales', 'delivery', 'finance']) {
+    await as(role);
+    let current = await state();
+    let inbound = current.inbox.filter((n) => n.body === 'طلب مشروع جديد من موقع كيرا');
+    assert.equal(inbound.length, 2);
+    if (role === 'admin' || role === 'sales')
+      assert.ok(inbound.every((n) => pipeline.some((r) => r.id === n.lead)));
+    else assert.ok(inbound.every((n) => !n.lead && !JSON.stringify(n).includes(sample.name)));
+  }
+  await as('admin');
+  await db.query('select public.kira_ops($1::jsonb)', [
+    JSON.stringify({ action: 'trash', kind: 'client', id: imported[0].id, count: 3, version: 1 }),
+  ]);
+  assert.equal((await state()).inbox.filter((n) => n.body.includes('موقع كيرا')).length, 0);
+  console.log(
+    'PASS: authenticated one-way studio intake, no anonymous reads, duplicate delivery, repeat enquiries, scoped alerts and trash.',
+  );
+}
 await db.close();
 const { financeSummary } = await import('../lib/finance.ts');
 const fr = (kind, amount, status = 'pending', currency = 'EGP', date = '2026-10-01', paidDate = '') => ({
@@ -1066,6 +1132,21 @@ console.log(
       headers: { authorization },
       body: JSON.stringify(data),
     });
+  for (const origin of [
+    'https://workspace.kira-studios.com',
+    'https://kareem-cmd.github.io',
+    'https://invalid.example',
+  ]) {
+    const r = await handle(
+      new Request('https://example.test/invite', { method: 'OPTIONS', headers: { origin } }),
+      () => undefined,
+    );
+    assert.equal(
+      r.headers.get('Access-Control-Allow-Origin'),
+      origin.includes('invalid') ? null : origin,
+    );
+    assert.equal(r.status, origin.includes('invalid') ? 403 : 200);
+  }
   const simulate = async (actor, target, req, result = 200, code = '') => {
     let sent = 0;
     const r = await handle(
@@ -1083,7 +1164,7 @@ console.log(
         assert.equal(init.headers.get('apikey'), 'server-test');
         assert.equal(
           new URL(url).searchParams.get('redirect_to'),
-          'https://kareem-cmd.github.io/kira-workspace/',
+          'https://workspace.kira-studios.com/',
         );
         assert.deepEqual(JSON.parse(init.body), { email });
         return Response.json({ privateData: 'hidden', error_code: code }, { status: result });

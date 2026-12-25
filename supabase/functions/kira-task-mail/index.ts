@@ -1,17 +1,24 @@
 import nodemailer from 'npm:nodemailer@11.2.0';
 
-const base='https://kareem-cmd.github.io/kira-workspace/';
-const cors={
- 'Access-Control-Allow-Origin':'https://kareem-cmd.github.io',
- 'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info, x-supabase-api-version',
- 'Access-Control-Allow-Methods':'POST, OPTIONS',
- 'Cache-Control':'no-store'
-};
+const base='https://workspace.kira-studios.com/';
+function browserHeaders(req: Request) {
+ const origin=req.headers.get('origin');
+ if(origin && origin!=='https://workspace.kira-studios.com' && origin!=='https://kareem-cmd.github.io') return null;
+ return {
+  'Access-Control-Allow-Origin': origin || 'https://workspace.kira-studios.com',
+  'Vary': 'Origin',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Cache-Control': 'no-store'
+ };
+}
 const esc=(text:string)=>String(text||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async req=>{
- const reply=(status:string,code=200)=>Response.json({status},{status:code,headers:cors});
+ const cors=browserHeaders(req);
+ if(!cors) return new Response(null,{status:403});
+ const reply =(status:string,code=200)=>Response.json({status},{status:code,headers:cors});
  if(req.method==='OPTIONS')return new Response(null,{headers:cors});
  if(req.method!=='POST')return reply('invalid',405);
  const auth=req.headers.get('authorization')||'';

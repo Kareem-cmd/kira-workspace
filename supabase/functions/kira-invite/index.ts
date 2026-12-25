@@ -1,13 +1,20 @@
 // Only the caller's JWT can open the role-filtered Kira workspace.
-const site = 'https://kareem-cmd.github.io/kira-workspace/';
-const cors = {
-  'Access-Control-Allow-Origin': 'https://kareem-cmd.github.io',
+const site = 'https://workspace.kira-studios.com/';
+function browserHeaders(req: Request) {
+ const origin=req.headers.get('origin');
+ if(origin && origin!=='https://workspace.kira-studios.com' && origin!=='https://kareem-cmd.github.io') return null;
+ return {
+  'Access-Control-Allow-Origin': origin || 'https://workspace.kira-studios.com',
+  'Vary': 'Origin',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Cache-Control': 'no-store'
-};
+ };
+}
 export async function handle(req: Request, env: (key: string) => string | undefined, send = fetch) {
-  const reply = (status: string, code = 200) => Response.json({ status }, { status: code, headers: cors });
+  const cors=browserHeaders(req);
+ if(!cors) return new Response(null,{status:403});
+ const reply = (status: string, code = 200) => Response.json({ status }, { status: code, headers: cors });
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
   if (req.method !== 'POST') return reply('invalid', 405);
   const auth = req.headers.get('authorization') || '';
