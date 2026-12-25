@@ -1,4 +1,5 @@
 'use client';
+import studioLogo from './black/studio.png';
 import { Pipeline } from './pipeline';
 import { League } from './league';
 import { Controls, Moments, Pace, cue } from './effects';
@@ -743,7 +744,7 @@ export default function Workspace({
   const menu = me && (
     <>
       <div className="rail-logo">
-        <img src={asset('kira-logo.webp')} alt="Kira" />
+        <img src={display.theme === 'black' ? studioLogo : asset('kira-logo.webp')} alt="Kira" />
         <small>WORKSPACE</small>
         <button
           aria-label={collapsed ? 'توسيع القائمة' : 'طي القائمة'}
@@ -934,6 +935,9 @@ export default function Workspace({
                           ][page]}
                     </p>
                   </div>
+                  {page === 0 && display.theme === 'black' && (
+                    <span className="kira-plume" aria-hidden="true" />
+                  )}
                   {me &&
                     page !== 7 &&
                     !(page === 5 && section !== 0) &&

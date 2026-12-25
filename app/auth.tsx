@@ -10,8 +10,10 @@ import {
   checkConnection,
 } from '@/lib/supabase';
 import { checkNewPassword } from '@/lib/password';
-import Sculpture from './sculpture';
+import studioLogo from './black/studio.png';
+import { readTheme } from '@/lib/theme';
 import { createTour } from '@/lib/tour';
+const Sculpture = lazy(() => import('./sculpture'));
 const Workspace = lazy(() => import('./workspace'));
 const titles = {
   login: 'أهلًا بعودتك',
@@ -29,12 +31,7 @@ function Tour({ exit }: { exit: () => void }) {
   const [store] = useState(createTour);
   return <Workspace store={store} exitTour={exit} />;
 }
-const wait = (
-  <div className="boot">
-    <img src={asset('kira-logo.webp')} alt="كيرا" />
-    جارٍ فتح مساحة العمل…
-  </div>
-);
+
 const pendingKey = 'kira-invite-pending';
 function pendingInvite() {
   try {
@@ -192,12 +189,21 @@ export default function App() {
     }
   }
 
+  const black = readTheme() === 'black';
+  const boot = black ? 'boot gate-black' : 'boot';
+  const logo = black ? studioLogo : asset('kira-logo.webp');
+  const wait = (
+    <div className={boot}>
+      <img src={logo} alt="كيرا" />
+      جارٍ فتح مساحة العمل…
+    </div>
+  );
   if (loading)
     return !delayed ? (
       wait
     ) : (
-      <div className="boot" role="status">
-        <img src={asset('kira-logo.webp')} alt="كيرا" />
+      <div className={boot} role="status">
+        <img src={logo} alt="كيرا" />
         <p>فتح الحساب أخد وقت أطول من المعتاد.</p>
         <p>
           {status === 'down'
@@ -235,10 +241,10 @@ export default function App() {
     setPassword('');
   }
   return (
-    <main className="gateway">
+    <main className={black ? 'gateway gate-black' : 'gateway'}>
       <div className="gate-bar" dir="ltr">
         <div className="wordmark">
-          <img src={asset('kira-logo.webp')} alt="Kira" />
+          <img src={logo} alt="Kira" />
           <span>WORKSPACE</span>
         </div>
         <div dir="rtl" className={'health ' + status} aria-live="polite">
@@ -393,8 +399,16 @@ export default function App() {
           )}
         </div>
         <div className="poster">
-          <div className="orbit" />
-          <Sculpture />
+          {black ? (
+            <div className="gate-art" aria-hidden="true" />
+          ) : (
+            <>
+              <div className="orbit" />
+              <Suspense fallback={null}>
+                <Sculpture />
+              </Suspense>
+            </>
+          )}
           <div className="poster-info">
             <span className="folio" dir="ltr">
               KIRA / CRM

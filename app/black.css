@@ -1,0 +1,227 @@
+/* Kira Black. Keep the red of the logotype for solid controls, and use
+   a lighter red for foreground details against the black surfaces. */
+:root[data-kira-theme='black'] {
+  color-scheme: dark;
+  --background: #000;
+  --surface: #101010;
+  --surface-muted: #1d1d1d;
+  --paper: #101010f5;
+  --sheet: #0e0e0e;
+  --foreground: #faf9f7;
+  --text-muted: #b3b1b1;
+  --line: #ffffff21;
+  --surface-edge: #ffffff20;
+  --rim: #ffffff0c;
+  --veil: #111111fa;
+  --glow: #fe2133;
+  --cool: #abaeba;
+  --primary: #bc1021;
+  --ink: #ff686d;
+  --tint: #f625351f;
+  --success: #69dbad;
+  --caution: #f4be71;
+  --raise: 0 12px 35px #0006;
+}
+[data-kira-theme='black'] .studio .rail:not(.drawer) {
+  background: #080808;
+}
+[data-kira-theme='black'] .rail-logo img {
+  width: 81px;
+}
+[data-kira-theme='black'] .rail nav button[aria-current] {
+  background: linear-gradient(90deg, #fa142007, #ed112727);
+  color: white;
+  box-shadow: inset -3px 0 #ed1d2f;
+}
+[data-kira-theme='black'] .rail nav button[aria-current] svg {
+  color: var(--ink);
+}
+[data-kira-theme='black'] .desk-top .spacer,
+[data-kira-theme='black'] .display-theme:before {
+  background: url('./black/apple.png') center/contain no-repeat;
+}
+[data-kira-theme='black'] .display-theme:before {
+  content: '';
+  width: 25px;
+  height: 26px;
+}
+[data-kira-theme='black'] .desk-top .spacer {
+  display: block;
+  height: 30px;
+  background-size: 27px auto;
+}
+@media (min-width: 1021px) {
+  [data-kira-theme='black'] .desk-top .spacer {
+    background: none;
+  }
+}
+
+/* A slice of the studio wing in the available space between the title and actions. */
+.kira-plume {
+  display: block;
+  flex: 1 1 0;
+  align-self: stretch;
+  max-width: 710px;
+  position: relative;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 23% 78%, transparent);
+}
+.kira-plume:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('./black/wings.webp') 38% 72% / max(480px, 105%) auto no-repeat;
+  opacity: 0.84;
+  mask-image: linear-gradient(transparent, #000 16% 85%, transparent);
+}
+@media (max-width: 790px) {
+  .kira-plume {
+    display: none;
+  }
+}
+
+/* Progress stays readable even with no completed tasks. */
+[data-kira-theme='black'] .studio .work-chart {
+  --deep: #100808;
+  --sun: #ff8280;
+  border: 1px solid #ff686d40;
+  background: radial-gradient(ellipse at 90% 30%, #70121a, #31090d 40%, #120708 86%);
+}
+[data-kira-theme='black'] .work-chart .horizon,
+[data-kira-theme='black'] .studio .work-chart:before,
+[data-kira-theme='black'] .champion .cup,
+[data-kira-theme='black'] .grand .reward-icon svg {
+  display: none;
+}
+[data-kira-theme='black'] .work-chart .chart-dial .dial-value {
+  stroke: #ff404a;
+}
+[data-kira-theme='black'] .champion {
+  background: radial-gradient(ellipse at 50% 25%, #560b12, #1a090b 55%, #0c0a0a);
+}
+[data-kira-theme='black'] .champion small {
+  color: #ffaba9;
+}
+[data-kira-theme='black'] .champion:before,
+[data-kira-theme='black'] .grand .reward-icon {
+  background: url('./black/seal.webp') center/contain no-repeat;
+}
+[data-kira-theme='black'] .champion:before {
+  content: '';
+  width: 114px;
+  height: 110px;
+  margin-block: 0 8px;
+  filter: drop-shadow(0 6px 10px #0008);
+}
+[data-kira-theme='black'] .grand .reward-card {
+  background: linear-gradient(120deg, #470d12, #140b0c);
+  color: white;
+  border-color: #ff686d77;
+  box-shadow: var(--raise);
+}
+@media (max-width: 710px) {
+  [data-kira-theme='black'] .champion:before {
+    position: absolute;
+    top: 6px;
+    left: 15px;
+    width: 85px;
+    height: 82px;
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-kira-theme='black'] .champion:before {
+    animation: cup-in 0.56s ease-out both;
+  }
+  .gate-black .gate-art {
+    animation: kira-enter 0.65s ease-out;
+  }
+}
+
+/* Sign-in doesn't have the workspace theme attribute until the session opens. */
+.gate-black {
+  --ink: #f9f8f6;
+  --smoke: #b4b1b1;
+  --primary: #bc1021;
+  background: #050505;
+}
+.gate-black .wordmark img,
+.boot.gate-black img {
+  filter: none;
+}
+.gate-black .gate-foot,
+.gate-black .entry {
+  color: var(--smoke);
+}
+.gate-black .gate-form em {
+  color: #f42738;
+}
+.gate-black .gate-form > .folio,
+.gate-black .gate-between button,
+.gate-black .gate-alt button,
+.gate-black .gate-form form > button[type='button'],
+.gate-black .try:hover,
+.gate-black .health button:hover {
+  color: #ff777a;
+}
+.gate-black .entry {
+  border-color: #ffffff30;
+  background: #101010;
+}
+.gate-black .entry input::placeholder {
+  color: #a6a3a3;
+}
+.gate-black .entry:focus-within {
+  border-color: #ff686d;
+  box-shadow: 0 0 0 3px #ff263321;
+}
+.gate-black .gate-submit {
+  background: var(--primary);
+  box-shadow: none;
+}
+.gate-black .poster {
+  background: #000;
+  box-shadow: inset 0 0 0 1px #ffffff20;
+}
+.gate-black .poster:before {
+  background: url('./black/wings.webp') right bottom / 194% auto no-repeat;
+  mask-image: linear-gradient(transparent 70%, #000);
+  opacity: 0.65;
+}
+.gate-art {
+  position: absolute;
+  top: 41%;
+  left: 5%;
+  width: 90%;
+  aspect-ratio: 1.59;
+  max-height: 68%;
+  translate: 0 -50%;
+  background: url('./black/metal.webp') center / auto 200% no-repeat;
+}
+.gate-black .poster-info {
+  background: #0e0e0ed6;
+  border-color: #ffffff20;
+  box-shadow: none;
+  backdrop-filter: blur(12px);
+}
+.gate-black .poster-info .folio {
+  color: #ff777a;
+}
+@media (max-width: 800px) {
+  .gate-black .poster {
+    background: transparent;
+    box-shadow: none;
+    mask-image: none;
+  }
+  .gate-black .poster:before {
+    background-position: right 81%;
+    inset: 0 0 auto 0;
+    height: min(32vh, 200px);
+    opacity: 0.5;
+    mask-image: linear-gradient(172deg, #000, transparent 83%);
+  }
+  .gate-black .gate-art {
+    display: none;
+  }
+}

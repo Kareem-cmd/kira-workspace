@@ -1,3 +1,4 @@
+import { themes, readTheme } from '@/lib/theme';
 import { overdue, cairoTime } from '@/lib/tasks';
 import { Count } from './effects';
 import { Focus } from './focus';
@@ -29,7 +30,6 @@ import {
   Activity as Pulse,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-const themes = { ruby: 'ياقوت', classic: 'لؤلؤي', night: 'منتصف الليل', sand: 'رملي', forest: 'زمرّد' };
 export function ThemePicker({ theme, setTheme }: { theme: string; setTheme: (theme: string) => void }) {
   return (
     <label className="display-theme">
@@ -46,14 +46,7 @@ export function ThemePicker({ theme, setTheme }: { theme: string; setTheme: (the
   );
 }
 export function useThemeChoice() {
-  const [theme, setTheme] = useState(() => {
-    try {
-      const v = localStorage.getItem('kira-theme');
-      return v && Object.hasOwn(themes, v) ? v : 'ruby';
-    } catch {
-      return 'ruby';
-    }
-  });
+  const [theme, setTheme] = useState(readTheme);
   useEffect(() => {
     document.documentElement.dataset.kiraTheme = theme;
     try {
@@ -629,16 +622,14 @@ export function Overview({
             filters={filters}
             filter={(f) => {
               changeFilters(f);
-              document
-                .getElementById('dashboard-tasks')
-                ?.scrollIntoView({
-                  block: 'start',
-                  behavior:
-                    document.documentElement.dataset.kiraCalm === 'yes' ||
-                    matchMedia('(prefers-reduced-motion:reduce)').matches
-                      ? 'instant'
-                      : 'smooth',
-                });
+              document.getElementById('dashboard-tasks')?.scrollIntoView({
+                block: 'start',
+                behavior:
+                  document.documentElement.dataset.kiraCalm === 'yes' ||
+                  matchMedia('(prefers-reduced-motion:reduce)').matches
+                    ? 'instant'
+                    : 'smooth',
+              });
             }}
             drill={drill}
           />
