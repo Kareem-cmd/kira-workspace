@@ -1,5 +1,6 @@
 'use client';
 import studioLogo from './black/studio.png';
+import { KiraWing } from './kira-wing';
 import { Pipeline } from './pipeline';
 import { League } from './league';
 import { Controls, Moments, Pace, cue } from './effects';
@@ -935,9 +936,7 @@ export default function Workspace({
                           ][page]}
                     </p>
                   </div>
-                  {page === 0 && display.theme === 'black' && (
-                    <span className="kira-plume" aria-hidden="true" />
-                  )}
+                  {page === 0 && display.theme === 'black' && <KiraWing />}
                   {me &&
                     page !== 7 &&
                     !(page === 5 && section !== 0) &&

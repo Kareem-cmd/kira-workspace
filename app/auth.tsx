@@ -11,6 +11,7 @@ import {
 } from '@/lib/supabase';
 import { checkNewPassword } from '@/lib/password';
 import studioLogo from './black/studio.png';
+import { KiraWing } from './kira-wing';
 import { readTheme } from '@/lib/theme';
 import { createTour } from '@/lib/tour';
 const Sculpture = lazy(() => import('./sculpture'));
@@ -400,7 +401,10 @@ export default function App() {
         </div>
         <div className="poster">
           {black ? (
-            <div className="gate-art" aria-hidden="true" />
+            <>
+              <KiraWing poster />
+              <div className="gate-art" aria-hidden="true" />
+            </>
           ) : (
             <>
               <div className="orbit" />
