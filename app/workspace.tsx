@@ -1,4 +1,5 @@
 'use client';
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import studioLogo from './black/studio.png';
 import { KiraWing } from './kira-wing';
 import { Pipeline } from './pipeline';
@@ -7,9 +8,19 @@ import { Controls, Moments, Pace, cue } from './effects';
 import { aggregate, sharedScores, memberKey, standings, rulesFor, withCompletion } from '@/lib/race';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { invitationNotice, automaticInvite } from '@/lib/invitations';
-import { sendInvitation, supabase, asset, onlineStore, type Store } from '@/lib/supabase';
+import { sendInvitation, supabase, glassApi, asset, onlineStore, previewMode, type Store } from '@/lib/supabase';
 import { Calendar } from './calendar';
-import { Publish } from './portal';
+import { Language } from './language';
+import {Directory,ProfileButton,Avatar} from './profile';
+import {Install,WhatsApp} from './install';
+import type {Change} from './flow-canvas';
+import {WorkflowBoard} from './workflow';
+import {Workflow,Smartphone} from 'lucide-react';
+import {checkFlow,flowErrors,blockedBy} from '@/lib/workflow';
+import {Journey} from './journey';
+import {PanelsTopLeft, Sun, Moon} from 'lucide-react';
+import {lang, t, useLanguage} from '@/lib/locale';
+import { PortalHub, Publish } from './portal';
 import { Inbox, Copies, TimeLabel } from './work-log';
 import { operation, type Act } from '@/lib/operations';
 import { needsApproval, taskStages } from '@/lib/tasks';
@@ -33,13 +44,11 @@ import {
   Search,
   ArrowUpLeft,
   Check,
-  Clock,
   Settings,
   RefreshCw,
   Phone,
   Mail,
   Download,
-  Copy,
   Wallet,
   LogOut,
   Upload,
@@ -81,8 +90,10 @@ const nav = [
   ['مالية الشركة', Wallet],
   ['المهام', ClipboardCheck],
   ['التقويم', CalendarDays],
+  ['بوابات العملاء', PanelsTopLeft],
+  ['سير العمل', Workflow],
 ] as const;
-const nums = (n: number) => new Intl.NumberFormat('ar-EG').format(n);
+const nums = (n: number) => new Intl.NumberFormat(uiLocale()).format(n);
 function EmptyState({
   title = 'لا توجد نتائج',
   text = 'أضف أول سجل لبدء العمل.',
@@ -98,8 +109,8 @@ function EmptyState({
         <div className="empty-icon">
           <Briefcase size={23} />
         </div>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{text}</EmptyDescription>
+        <EmptyTitle>{trUI(title)}</EmptyTitle>
+        <EmptyDescription>{trUI(text)}</EmptyDescription>
       </EmptyHeader>
       {action}
     </Empty>
@@ -119,7 +130,7 @@ function Badge({ text }: { text: string }) {
               : '')
       }
     >
-      {text}
+      {trUI(text)}
     </span>
   );
 }
@@ -134,10 +145,11 @@ export default function Workspace({
   store?: Store;
   exitTour?: () => void;
 }) {
-  const { data, load, loading, error, online, synced } = useWorkspace(store);
+  const { data, load, applyPosition, loading, error, online, synced } = useWorkspace(store);
   const [mobile, showMenu] = useState(false),
     [collapsed, collapse] = useState(false),
     [finder, find] = useState(false);
+  const en = useLanguage();
   const [page, setPage] = useState(0),
     [q, setQ] = useState(''),
     [filter, setFilter] = useState(''),
@@ -149,6 +161,9 @@ export default function Workspace({
     [view, setView] = useState('board');
   const [section, switchTo] = useState(0);
   const display = useThemeChoice();
+  const glass=display.theme.startsWith('glass'), night=display.theme==='glass-night';
+  const [install,showInstall]=useState(false),[flowProject,setProject]=useState('');
+  const [building,buildFlow]=useState(previewMode&&(document.documentElement.hasAttribute('data-builder')||new URLSearchParams(location.search).get('view')==='builder'));
   const layout = useLayout(userId, savedLayout);
   const [wide, setWide] = useState(false);
   useEffect(() => {
@@ -177,15 +192,52 @@ export default function Workspace({
   const allowed = (k: Kind) => !!me && canWrite(me.role, k);
   const studio = rows.find((r) => r.kind === 'settings');
   const tour = !!exitTour;
+  useEffect(()=>{
+    if(!glass||!matchMedia('(pointer:fine) and (prefers-reduced-motion:no-preference)').matches)return;
+    let current:HTMLElement|null=null,frame=0,last=0;
+    function glow(e:PointerEvent){
+      if(e.buttons||document.documentElement.dataset.kiraCalm==='yes')return;
+      if((e.target as HTMLElement)?.closest?.('.kc-surface,.kg-stack,.kg-list'))return;
+      const pane=(e.target as HTMLElement)?.closest?.<HTMLElement>('.kg-board,.kg-lower>section,.kx-stat,.kx-box,.panel,.kanban-column,.k-column,.op-calendar,.metric,.kg-modal')??null;
+      if(current===pane&&e.timeStamp-last<48)return;
+      last=e.timeStamp;
+      cancelAnimationFrame(frame);
+      if(current!==pane){current?.style.removeProperty('--light');current=pane}
+      if(!pane)return;
+      frame=requestAnimationFrame(()=>{
+        const area=pane.getBoundingClientRect();
+        if(area.height>innerHeight*1.25)return;
+        pane.style.setProperty('--light','radial-gradient(380px circle at '+(e.clientX-area.left)+'px '+(e.clientY-area.top)+'px,#ffffff1a,transparent)');
+      });
+    }
+    window.addEventListener('pointermove',glow,{passive:true});
+    return ()=>{window.removeEventListener('pointermove',glow);cancelAnimationFrame(frame);current?.style.removeProperty('--light')};
+  },[glass]);
   const canRemove = me?.role === 'admin' && (tour || !!data.binEnabled);
   const clockTask = tasks.find((r) => r.started);
+  useEffect(()=>{
+    const current=document.querySelector<HTMLElement>('.kg-links button[aria-current]');
+    if(!current)return;
+    const nav=current.parentElement!;
+    const center=()=>{
+      const a=current.getBoundingClientRect(),b=nav.getBoundingClientRect();
+      if(nav.scrollWidth>nav.clientWidth)nav.scrollLeft+=a.left-b.left+(a.width-b.width)/2;
+    };
+    center();window.addEventListener('resize',center);
+    return ()=>window.removeEventListener('resize',center);
+  },[page,glass,en,me?.role,wide]);
   const act: Act = async (action, p = {}) => {
+    if(action==='trash'&&p.kind==='task'&&tasks.some(r=>r.data.flowAfter?.includes(p.id)))throw Error(lang(...flowErrors.child));
+    if(action==='start'){
+      const r=tasks.find(row=>row.id===p.id);
+      if(r&&blockedBy(r,tasks).length) throw Error(lang(...flowErrors.blocked));
+    }
     const res = tour ? await (store as any).demoOp(action, p) : await operation(action, p);
     if (action === 'trash' && p.kind === 'task') setEdit(null);
     if (!['thread', 'backup', 'bin'].includes(action)) {
       const ok = await load(true);
       if (ok === false && ['trash', 'restore'].includes(action))
-        toast.warning('تم الحفظ. حدّث الصفحة لرؤية التغييرات.');
+        toast.warning(trUI('تم الحفظ. حدّث الصفحة لرؤية التغييرات.'));
     }
     return res;
   };
@@ -200,7 +252,7 @@ export default function Workspace({
   const league =
     me && !ready ? (
       <div className="panel padded" role="status">
-        ترتيب الفريق غير متاح حاليًا. جرّب تحديث البيانات.
+        {trUI("ترتيب الفريق غير متاح حاليًا. جرّب تحديث البيانات.")}
       </div>
     ) : me ? (
       <League
@@ -224,9 +276,34 @@ export default function Workspace({
   const showCommercial = !!me && me.role !== 'delivery';
   const visible = (i: number) =>
     me &&
-    (i !== 6 || me.role === 'admin') &&
+    (![6,10].includes(i) || me.role === 'admin') &&
     (i !== 7 || ['admin', 'finance'].includes(me.role)) &&
     (![2, 4].includes(i) || showCommercial);
+  useEffect(()=>{
+    if(!glass)return;
+    const motion=matchMedia('(prefers-reduced-motion: reduce)');
+    function interact(e:MouseEvent){
+      if(motion.matches||document.documentElement.dataset.kiraCalm==='yes')return;
+      const hit=(e.target as HTMLElement)?.closest<HTMLElement>('.section-nav button,.layout-picker button,.view-switch button,.kc-modes button,.segment button,.kg-people button,.k-switch button,.op-nav button,.kx-buttons button,.kg-arcs button');
+      if(!hit||hit.matches('[disabled],[aria-pressed="true"]'))return;
+      const root=hit.closest('.work-area');
+      requestAnimationFrame(()=>{
+        if(!root?.isConnected)return;
+        const selector=hit.closest('.kc-modes')?'.kc-canvas,.kg-lanes':
+          hit.closest('.layout-picker,.view-switch,.k-switch')?'.k-board,.k-list,.task-month,.owner-groups,.kanban,.records':
+          hit.closest('.kg-arcs,.kg-people')?'.kg-list,.kg-arcs':
+          ':scope > :is(.panel,.metrics,.insights-grid,.report-totals,.kx-brief,.overview,.league,.unified,.daily-pair,.dash-bottom,.report-grid,.kx-map,.recycle-bin),.league-body';
+        const panes=Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(n=>n.offsetWidth&&n.offsetHeight);
+        panes.filter(n=>!panes.some(x=>n!==x&&x.contains(n))).slice(0,4).forEach((n,i)=>{
+          n.getAnimations().filter(a=>a.id==='kg-swap').forEach(a=>a.cancel());
+          n.animate([{opacity:.5,transform:'translateY(3px)'},{opacity:1,transform:'none'}],
+             {duration:180,delay:i*15,easing:'cubic-bezier(.18,.76,.19,1)',id:'kg-swap',fill:'backwards'});
+        });
+      });
+    }
+    document.addEventListener('click',interact,true);
+    return ()=>document.removeEventListener('click',interact,true);
+  },[glass]);
   const leaving = useRef<Animation | null>(null);
   function cancelExit() {
     if (leaving.current) {
@@ -253,7 +330,7 @@ export default function Workspace({
       window.scrollTo({ top: 0 });
     };
     if (
-      page !== n &&
+      !glass && page !== n &&
       visible(page) &&
       visible(n) &&
       area?.animate &&
@@ -273,12 +350,15 @@ export default function Workspace({
       animation.onfinish = () => {
         if (leaving.current !== animation) return;
         leaving.current = null;
+        animation.cancel();
         switchPage();
       };
     } else switchPage();
   }
   useEffect(() => {
-    if (!me || !visible(page)) go(0);
+    if (previewMode && me?.role==='admin' && new URLSearchParams(location.search).get('view')==='portal') go(10);
+    else if (previewMode && me && glass && ['flow','builder',null].includes(new URLSearchParams(location.search).get('view'))) go(11);
+    else if (!me || !visible(page)) go(0);
     setClient(null);
     setDetail(null);
     setPreview(null);
@@ -295,7 +375,7 @@ export default function Workspace({
       !tasks.some((r) => r.id === edit.row.id && canManageTask(me, r))
     ) {
       setEdit(null);
-      toast.info('المهمة لم تعد متاحة لحسابك');
+      toast.info(trUI('المهمة لم تعد متاحة لحسابك'));
     }
   }, [rows, edit, me, loading, error]);
   const sendingTask = useRef(0);
@@ -324,7 +404,7 @@ export default function Workspace({
     window.history.replaceState(window.history.state, '', url.href);
     const r = rows.find((r) => r.kind === 'task' && r.id === id);
     if (r && canManageTask(me, r)) setEdit({ kind: 'task', row: r });
-    else toast.error('المهمة مش متاحة للحساب الحالي. اتأكد من البريد اللي دخلت بيه.');
+    else toast.error(trUI('المهمة مش متاحة للحساب الحالي. اتأكد من البريد اللي دخلت بيه.'));
   }, [me?.email, me?.role, loading, tour, error, rows]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -374,14 +454,14 @@ export default function Workspace({
   async function invite(email: string, justSaved = false) {
     if (tour || me?.role !== 'admin') return;
     if (sendingRef.current) {
-      toast.warning('في دعوة قيد الإرسال. أعد المحاولة من جدول الفريق.');
+      toast.warning(trUI('في دعوة قيد الإرسال. أعد المحاولة من جدول الفريق.'));
       return;
     }
     sendingRef.current = true;
     setSending(email);
     try {
       const result = await sendInvitation(email);
-      const message = (justSaved ? 'تم حفظ العضو. ' : '') + invitationNotice[result];
+      const message = (justSaved ? trUI('تم حفظ العضو. ') : '') + trUI(invitationNotice[result]);
       if (result === 'sent') toast.success(message, { duration: 7500 });
       else if (result === 'registered') toast.info(message, { duration: 9500 });
       else toast.warning(message, { duration: 12500 });
@@ -396,12 +476,17 @@ export default function Workspace({
   async function save(p: any) {
     const { quickCompletion, newMember, added = [], removed = [], ...payload } = p;
     const recipient = automaticInvite(p, tour);
-    if (recipient && sendingRef.current) throw Error('استنى لحد ما إرسال الدعوة الحالية يخلص.');
+    if (recipient && sendingRef.current) throw Error(trUI('استنى لحد ما إرسال الدعوة الحالية يخلص.'));
     const old = rows.find((r) => r.id === payload.id);
-    if (payload.kind === 'task') payload.data = withCompletion(payload.data, old, day());
+    if (payload.kind === 'task') {
+      payload.data = withCompletion(payload.data, old, day());
+      const why=checkFlow({...old,...payload,id:payload.id||''} as Row,tasks);
+      if(why)throw Error(lang(flowErrors[why][0],flowErrors[why][1]));
+    }
     if (tour && payload.kind === 'task')
       payload.sampleFiles = (old?.fileCount || 0) + added.length - removed.length;
     const saved = await mutate(payload);
+    if(page===11 && payload.kind==='project'&&!payload.id&&saved?.id){setProject(saved.id);buildFlow(true)}
     let notified = '',
       failed: string[] = [];
     if (payload.kind === 'task' && saved?.id) {
@@ -416,7 +501,7 @@ export default function Workspace({
     if (recipient) {
       cue('spark');
       const [refreshed] = await Promise.all([load(true), invite(recipient, true)]);
-      if (refreshed === false) toast.warning('تم الحفظ، لكن القائمة محتاجة تحديث.');
+      if (refreshed === false) toast.warning(trUI('تم الحفظ، لكن القائمة محتاجة تحديث.'));
       return;
     }
     const complete =
@@ -427,14 +512,14 @@ export default function Workspace({
     else if (payload.owner && payload.owner !== me?.email) cue('pop');
     const refreshed = await load(true);
     if (failed.length)
-      toast.error('المهمة اتحفظت. راجع المرفقات اللي ما اتحدّثتش', {
+      toast.error(trUI('المهمة اتحفظت. راجع المرفقات اللي ما اتحدّثتش'), {
         description: failed.join('، '),
         duration: 12000,
       });
-    if (notified === 'sent') toast.success('اتسندت المهمة وقبِل خادم البريد الإشعار');
-    else if (notified) toast.warning('اتسندت المهمة. تابع حالة الإشعار من لوحة المهام.');
+    if (notified === 'sent') toast.success(trUI('اتسندت المهمة وقبِل خادم البريد الإشعار'));
+    else if (notified) toast.warning(trUI('اتسندت المهمة. تابع حالة الإشعار من لوحة المهام.'));
     if (refreshed === false) {
-      toast.warning('تم الحفظ، لكن العرض لم يتحدّث بعد. لا تكرّر العملية.');
+      toast.warning(trUI('تم الحفظ، لكن العرض لم يتحدّث بعد. لا تكرّر العملية.'));
       return;
     }
     if (p.kind === 'task' && p.id && p.version && p.data.status === 'مكتملة' && quickCompletion) {
@@ -447,19 +532,19 @@ export default function Workspace({
           : {}),
       };
       delete back.quickCompletion;
-      toast.success((p.clientId ? 'اكتملت المتابعة' : 'اكتملت المهمة') + (tour ? ' في الجولة' : ''), {
+      toast.success(trUI(p.clientId ? 'اكتملت المتابعة' : 'اكتملت المهمة') + (tour ? trUI(' في الجولة') : ''), {
         duration: 6500,
         action: {
-          label: 'تراجع',
+          label: trUI('تراجع'),
           onClick: () => {
-            void save(back).catch((e: Error) => toast.error(e.message));
+            void save(back).catch((e: Error) => toast.error(trUI(e.message)));
           },
         },
       });
       return;
     }
     if (notified || failed.length) return;
-    toast.success(tour ? 'تم التعديل في الجولة فقط' : 'تم الحفظ في مساحة كيرا');
+    toast.success(trUI(tour ? 'تم التعديل في الجولة فقط' : 'تم الحفظ في مساحة كيرا'));
   }
   async function quick(r: Row, patch: any) {
     if (busy) return;
@@ -474,7 +559,7 @@ export default function Workspace({
       if (patch.status === r.data.status) return;
       if (patch.status === 'مطلوب تعديل') {
         if (me.role !== 'admin') {
-          toast.error('طلب التعديل للمدير فقط');
+          toast.error(trUI('طلب التعديل للمدير فقط'));
           return;
         }
         setEdit({ kind: 'task', row: r, data: patch });
@@ -493,11 +578,42 @@ export default function Workspace({
         quickCompletion: r.kind === 'task' && patch.status === 'مكتملة',
       });
     } catch (e: any) {
-      toast.error(e.message);
+      toast.error(trUI(e.message));
     } finally {
       setBusy(false);
     }
   }
+  const changeFlow:Change=async (row,patch)=>{
+    if(!canEdit(row)||row.kind!=='task')throw Error(lang('غير مسموح بتعديل المهمة.','Task editing is restricted.'));
+    const payload={kind:'task',id:row.id,version:row.version,owner:row.owner,clientId:row.clientId,data:{...row.data,...patch}};
+    if(!patch.flowPoint){await save(payload);return}
+    const move={id:row.id,version:row.version,...patch.flowPoint};
+    try{
+      let version:number;
+      if(tour)version=await (store as any).demoOp('position',move);
+      else{
+        if(!glassApi.positionMissing){
+          const {data,error}=await supabase!.rpc('kira_position_task',{p:move})
+            .retry(false).abortSignal(AbortSignal.timeout(12000));
+          if(!error){
+            if(data!==row.version+1)throw Error();
+            applyPosition(row,patch.flowPoint,data);
+            return;
+          }
+          if(error.code!=='PGRST202')throw error;
+          glassApi.positionMissing=true;
+        }
+        // On the pre-upgrade database keep normal server-side edit checks.
+        const saved=await store.saveRecord(payload);
+        if(saved?.id!==row.id)throw Error();
+        version=row.version+1;
+      }
+      applyPosition(row,patch.flowPoint,version);
+    }catch{
+      await load(true);
+      throw Error(lang('تعذّر نقل الكارت. راجع الصلاحية وآخر تحديث وحاول تاني.','Could not move this card. Check permissions and the latest changes.'));
+    }
+  };
   function canMove(r: Row) {
     return allowed('deal') && (me?.role === 'admin' || r.owner === me?.email);
   }
@@ -517,6 +633,7 @@ export default function Workspace({
     setDetail(null);
     if (r.kind === 'client') setClient(r.id);
     else if (r.kind === 'document') setPreview(r);
+    else if (r.kind === 'payment') {const doc=docs.find(d=>d.id===r.data.documentId); if(doc)setPreview(doc);else setClient(r.clientId)}
     else if (r.kind === 'note') setClient(r.clientId);
     else if (canEdit(r)) setEdit({ kind: r.kind, row: r });
     else setClient(r.clientId);
@@ -565,8 +682,8 @@ export default function Workspace({
         <div className="search">
           <Search size={17} />
           <input
-            aria-label="البحث"
-            placeholder="ابحث باسم العميل أو التفاصيل…"
+            aria-label={trUI("البحث")}
+            placeholder={trUI("ابحث باسم العميل أو التفاصيل…")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -574,18 +691,18 @@ export default function Workspace({
         <div className="toolbar-main">
           <button
             className="filter-trigger"
-            aria-label="تصفية النتائج"
+            aria-label={trUI("تصفية النتائج")}
             aria-expanded={filtersOpen}
             aria-controls="view-filters"
             onClick={() => revealFilters(!filtersOpen)}
           >
             <SlidersHorizontal size={16} />
-            تصفية{count > 0 && <b>{nums(count)}</b>}
+            {trUI("تصفية")}{count > 0 && <b>{nums(count)}</b>}
           </button>
           {count > 0 && !filtersOpen && (
             <button
               className="reset-filter"
-              aria-label="مسح الفلاتر"
+              aria-label={trUI("مسح الفلاتر")}
               onClick={() => {
                 setFilter('');
                 setOwnerFilter('');
@@ -601,7 +718,7 @@ export default function Workspace({
           <div className="toolbar-controls filters-open" id="view-filters">
             {extra}
             <Pick
-              label="تصفية حسب المسؤول"
+              label={trUI("تصفية حسب المسؤول")}
               value={ownerFilter}
               onChange={setOwnerFilter}
               options={[
@@ -618,16 +735,16 @@ export default function Workspace({
                   revealFilters(false);
                 }}
               >
-                مسح الفلاتر <X size={14} />
+                {trUI("مسح الفلاتر")} <X size={14} />
               </button>
             )}
             <button
               className="filter-done"
               onClick={() => revealFilters(false)}
-              aria-label="إغلاق الفلاتر"
+              aria-label={trUI("إغلاق الفلاتر")}
               hidden={!filtersOpen}
             >
-              <Check size={15} /> تم
+              <Check size={15} /> {trUI("تم")}
             </button>
           </div>
         )}
@@ -651,30 +768,30 @@ export default function Workspace({
       <Table className="records">
         <TableHeader>
           <TableRow>
-            <TableHead>المستند</TableHead>
-            <TableHead>العميل</TableHead>
-            <TableHead>القيمة</TableHead>
-            <TableHead>الحالة</TableHead>
-            <TableHead>التاريخ</TableHead>
-            <TableHead>الإجراء</TableHead>
+            <TableHead>{trUI("المستند")}</TableHead>
+            <TableHead>{trUI("العميل")}</TableHead>
+            <TableHead>{trUI("القيمة")}</TableHead>
+            <TableHead>{trUI("الحالة")}</TableHead>
+            <TableHead>{trUI("التاريخ")}</TableHead>
+            <TableHead>{trUI("الإجراء")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {list.map((r) => (
             <TableRow key={r.id}>
-              <TableCell data-label="المستند">
+              <TableCell data-k-field="المستند" data-label={trUI("المستند")}>
                 <button className="cell-title" onClick={() => setPreview(r)}>
                   {r.data.title}
                 </button>
                 <small className="cell-sub" dir="ltr">
-                  {r.data.number || 'مسودة بدون رقم'}
+                  {r.data.number || trUI('مسودة بدون رقم')}
                 </small>
               </TableCell>
-              <TableCell data-label="العميل">
+              <TableCell data-k-field="العميل" data-label={trUI("العميل")}>
                 <button onClick={() => setClient(r.clientId)}>{clientName(r.clientId)}</button>
               </TableCell>
-              <TableCell data-label="القيمة">{money(totals(r.data).total, r.data.currency)}</TableCell>
-              <TableCell data-label="الحالة">
+              <TableCell data-k-field="القيمة" data-label={trUI("القيمة")}>{money(totals(r.data).total, r.data.currency)}</TableCell>
+              <TableCell data-k-field="الحالة" data-label={trUI("الحالة")}>
                 <Badge
                   text={
                     r.data.docKind === 'invoice' && r.data.status === 'صادر' && outstanding(r) === 0
@@ -683,10 +800,10 @@ export default function Workspace({
                   }
                 />
               </TableCell>
-              <TableCell data-label="التاريخ">{r.data.date || '—'}</TableCell>
+              <TableCell data-k-field="التاريخ" data-label={trUI("التاريخ")}>{r.data.date || '—'}</TableCell>
               <TableCell className="record-action">
                 <button className="text-button" onClick={() => setPreview(r)}>
-                  فتح <ArrowUpLeft size={14} />
+                  {trUI("فتح")} <ArrowUpLeft size={14} />
                 </button>
               </TableCell>
             </TableRow>
@@ -695,12 +812,12 @@ export default function Workspace({
       </Table>
     ) : (
       <EmptyState
-        title="مستنداتك تبدأ من هنا"
+        title={trUI("مستنداتك تبدأ من هنا")}
         text="أنشئ عرض سعر أو عقدًا أو فاتورة مرتبطة بعميل."
         action={
           allowed('document') && (
             <button className="primary" onClick={() => add('document', client || '')}>
-              إنشاء مستند
+              {trUI("إنشاء مستند")}
             </button>
           )
         }
@@ -737,14 +854,14 @@ export default function Workspace({
   async function logout() {
     if (exitTour) return exitTour();
     const { error } = await supabase!.auth.signOut({ scope: 'local' });
-    if (error) toast.error('تعذر تسجيل الخروج. أعد المحاولة.');
+    if (error) toast.error(trUI('تعذر تسجيل الخروج. أعد المحاولة.'));
   }
   const logoutButton = (
     <button
       className="quit"
       onClick={logout}
-      title={tour ? 'إنهاء الجولة' : 'تسجيل الخروج'}
-      aria-label={tour ? 'إنهاء الجولة' : 'تسجيل الخروج'}
+      title={tour ? trUI('إنهاء الجولة') : trUI('تسجيل الخروج')}
+      aria-label={tour ? trUI('إنهاء الجولة') : trUI('تسجيل الخروج')}
     >
       <LogOut size={18} />
     </button>
@@ -753,9 +870,9 @@ export default function Workspace({
     <>
       <div className="rail-logo">
         <img src={display.theme === 'black' ? studioLogo : asset('kira-logo.webp')} alt="Kira" />
-        <small>WORKSPACE</small>
+        <small>STUDIO</small>
         <button
-          aria-label={collapsed ? 'توسيع القائمة' : 'طي القائمة'}
+          aria-label={collapsed ? trUI('توسيع القائمة') : trUI('طي القائمة')}
           onClick={() => collapse(!collapsed)}
         >
           <PanelRightClose size={18} />
@@ -763,22 +880,22 @@ export default function Workspace({
       </div>
       <nav>
         {[
-          [0, 8, 9, 1, 2, 3, 4],
-          [7, 5, 6],
+          [0, 8, 11, 9, 1, 2, 3, 4],
+          [10, 7, 5, 6],
         ].map((group, i) => (
           <div key={i}>
-            <p>{i ? 'الإدارة' : 'مساحة العمل'}</p>
+            <p>{i ? trUI('الإدارة') : trUI('مساحة العمل')}</p>
             {group.filter(visible).map((n) => {
               const [title, Icon] = nav[n];
               return (
                 <button
                   key={n}
                   aria-current={page === n ? 'page' : undefined}
-                  title={title}
+                  title={trUI(title)}
                   onClick={() => go(n)}
                 >
                   <Icon size={19} />
-                  <span>{title}</span>
+                  <span>{t(title)}</span>
                   {n === 8 && pendingTasks.length > 0 && <small>{pendingTasks.length}</small>}
                 </button>
               );
@@ -786,17 +903,17 @@ export default function Workspace({
           </div>
         ))}
       </nav>
-      <button className="rail-team" title="حالة الفريق" onClick={() => go(5)}>
+      <button className="rail-team" title={trUI("حالة الفريق")} onClick={() => go(5)}>
         <i className={'online-dot ' + (online ? 'here' : '')} />
         <span>
-          {online ? (tour ? 'محاكاة الحضور' : 'متصل الآن') + ' · ' + online.length : 'الحضور غير متاح'}
+          {online ? (tour ? trUI('محاكاة الحضور') : trUI('متصل الآن')) + ' · ' + online.length : trUI('الحضور غير متاح')}
         </span>
       </button>
       <div className="rail-user">
-        <span className="face">{me.name.slice(0, 1)}</span>
+        <ProfileButton person={me} short/>
         <div>
           <b>{me.name}</b>
-          <small>{roles[me.role]}</small>
+          <small>{trUI(roles[me.role])}</small>
         </div>
         {logoutButton}
       </div>
@@ -804,7 +921,7 @@ export default function Workspace({
   );
   const workspace = (
     <div className={'studio ' + (collapsed ? 'compact' : '') + (wide && page === 0 ? ' dash-wide' : '')}>
-      <Toaster position="bottom-left" richColors />
+      <Toaster position={en?"bottom-right":"bottom-left"} richColors />
       {me && (
         <Moments
           board={board}
@@ -818,40 +935,57 @@ export default function Workspace({
 
       {me && (
         <>
-          <aside className="rail">{menu}</aside>
+          {glass ? <aside className="kg-dock" aria-label={lang('اختصارات','Shortcuts')}>
+            <button title={t('فتح القائمة')} onClick={()=>showMenu(true)}><Menu/></button>
+            <button title={t('مهمة جديدة')} onClick={()=>add('task')}><Plus/></button>
+            {[9,5,7,10,6].filter(visible).map(n=>{const [title,Icon]=nav[n];return <button key={n} title={t(title)} aria-current={page===n?'page':undefined} onClick={()=>go(n)}><Icon/></button>})}
+            <button title={lang('تطبيق الموبايل','Get app')} onClick={()=>showInstall(true)}><Smartphone/></button>
+            <button title={t('تحديث البيانات')} onClick={()=>load(true)}><RefreshCw/></button>
+            <div/>
+            <button title="Kira Glass · Night" aria-pressed={night} onClick={()=>display.setTheme('glass-night')}><Moon/></button>
+            <button title="Kira Glass" aria-pressed={!night} onClick={()=>display.setTheme('glass')}><Sun/></button>
+          </aside>: <aside className="rail">{menu}</aside>}
           <Sheet open={mobile} onOpenChange={showMenu}>
-            <SheetContent className="rail drawer" side="right" dir="rtl">
-              <SheetTitle className="sr-only">مساحة العمل</SheetTitle>
-              <SheetDescription className="sr-only">اختار القسم</SheetDescription>
+            <SheetContent className="rail drawer" side={en?'left':'right'} dir={flowDir()}>
+              <SheetTitle className="sr-only">{trUI("مساحة العمل")}</SheetTitle>
+              <SheetDescription className="sr-only">{trUI("اختار القسم")}</SheetDescription>
               {menu}
             </SheetContent>
           </Sheet>
         </>
       )}
       <div className="desk">
+        {glass&&<div className="kg-water" key={page} aria-hidden="true"/>}
         {tour && (
           <div className="tour-bar">
-            جولة تجريبية · بيانات وحضور افتراضيان · لا يتم الحفظ
+            <span>{lang('معاينة تفاعلية · بيانات تجريبية مؤقتة','Interactive preview · Temporary sample data')}</span>
             <button onClick={exitTour}>
-              إنهاء الجولة <X size={14} />
+              {trUI("إنهاء الجولة")} <X size={14} />
             </button>
           </div>
         )}
         {me && (
           <header className="desk-top">
+            {glass&&<>
+             <button className="kg-brand" onClick={()=>go(0)} aria-label="Kira Studio"><img src={asset('kira-logo.webp')} alt="Kira"/><span>workspace</span></button>
+             <nav className="kg-links">{[0,1,2,3,11,8,4].filter(visible).map(i=><button key={i} aria-current={page===i?'page':undefined} onClick={()=>go(i)}>{t(nav[i][0])}</button>)}</nav>
+            </>}
             <button
-              aria-label="فتح القائمة"
+              aria-label={trUI("فتح القائمة")}
               className="round mobile-menu"
               onClick={() => showMenu(true)}
             >
               <Menu size={20} />
             </button>
-            <button aria-label="بحث في مساحة العمل" className="command" onClick={() => find(true)}>
+            <button aria-label={trUI("بحث في مساحة العمل")} className="command" onClick={() => find(true)}>
               <Search size={17} />
-              <span>ابحث في مساحة العمل</span>
+              <span>{trUI("ابحث في مساحة العمل")}</span>
               <kbd dir="ltr">Ctrl K</kbd>
             </button>
             <div className="spacer" />
+            <Language/>
+            {!glass&&<>
+            <button className="round kx-theme" aria-label={lang('تبديل المظهر','Toggle theme')} onClick={()=>display.setTheme(['carbon','black','ruby','night'].includes(display.theme)?'mist':'carbon')}>{['carbon','black','ruby','night'].includes(display.theme)?<Sun size={17}/>:<Moon size={17}/>}</button>
             {ready && !error && (
               <Pace
                 me={board.people.find((p) => p.id === memberKey(me))}
@@ -859,11 +993,12 @@ export default function Workspace({
               />
             )}
             <span className="sync-text">
-              {error ? 'غير متزامن' : tour ? 'محاكاة محلية' : 'آخر تحديث ' + synced}
+              {error ? trUI('غير متزامن') : tour ? trUI('محاكاة محلية') : trUI('آخر تحديث ') + synced}
             </span>
-            <button className="round" aria-label="تحديث البيانات" onClick={() => load(true)}>
+            <button className="round" aria-label={trUI("تحديث البيانات")} onClick={() => load(true)}>
               <RefreshCw size={17} />
             </button>
+            </>}
             <Controls>
               <ThemePicker {...display} />
             </Controls>
@@ -874,15 +1009,16 @@ export default function Workspace({
               open={(id) => {
                 const r = rows.find((x) => x.id === id);
                 if (r) openDetail(r);
-                else toast.info('السجل لم يعد متاحًا');
+                else toast.info(trUI('السجل لم يعد متاحًا'));
               }}
               meeting={(id) => {
                 if (data.meetings?.some((m) => m.id === id)) {
                   focusMeeting(id);
                   go(9);
-                } else toast.info('تم إلغاء الاجتماع');
+                } else toast.info(trUI('تم إلغاء الاجتماع'));
               }}
             />
+            {glass&&<ProfileButton person={me} short size={44}/>}
           </header>
         )}
         <main key={page} className="work-area" data-view={page}>
@@ -891,15 +1027,15 @@ export default function Workspace({
               <AlertCircle size={18} />
               <span>
                 {!me && error.includes('غير مضاف لفريق كيرا')
-                  ? 'تسجيل الدخول نجح، لكن البريد مش مضاف للفريق أو عضويته موقوفة. اطلب من المدير إضافة نفس البريد أو تفعيله من «الفريق والتقارير»، وبعدها اضغط «إعادة المحاولة».'
+                  ? trUI('تسجيل الدخول نجح، لكن البريد مش مضاف للفريق أو عضويته موقوفة. اطلب من المدير إضافة نفس البريد أو تفعيله من «الفريق والتقارير»، وبعدها اضغط «إعادة المحاولة».')
                   : error}
               </span>
               <button className="secondary" onClick={() => load(!!me)}>
-                إعادة المحاولة
+                {trUI("إعادة المحاولة")}
               </button>
               {!me && (
                 <button className="secondary" onClick={logout}>
-                  تسجيل الخروج
+                  {trUI("تسجيل الخروج")}
                 </button>
               )}
             </div>
@@ -913,12 +1049,12 @@ export default function Workspace({
           ) : (
             me && (
               <>
-                <div className="heading">
+                {page!==11&&<div className="heading">
                   <div>
-                    <h1>{page === 0 ? 'أهلًا، ' + me.name.split(' ')[0] : nav[page][0]}</h1>
+                    <h1>{page === 0 ? lang('أهلًا، ','Welcome, ') + me.name.split(' ')[0] : t(nav[page][0])}</h1>
                     <p>
                       {page === 0
-                        ? new Date().toLocaleDateString('ar-EG', {
+                        ? new Date().toLocaleDateString(uiLocale(), {
                             timeZone: 'Africa/Cairo',
                             weekday: 'long',
                             day: 'numeric',
@@ -927,19 +1063,20 @@ export default function Workspace({
                           })
                         : [
                             '',
-                            clients.length + ' عميل في سجلاتك',
-                            openDeals.length + ' فرصة مفتوحة',
+                            clients.length + trUI(' عميل في سجلاتك'),
+                            openDeals.length + trUI(' فرصة مفتوحة'),
                             projects.filter((r) => r.data.status !== 'مكتمل').length +
-                              ' مشروعات غير مكتملة',
-                            'عروض الأسعار والعقود والفواتير والتحصيل',
-                            'حالة الاتصال حسب آخر ٤٥ ثانية من النشاط في تبويب ظاهر',
-                            'هوية الاستوديو والخدمات والنسخ الاحتياطي',
-                            'المصروفات والمرتبات والأصول والمستحقات',
+                              trUI(' مشروعات غير مكتملة'),
+                            trUI('عروض الأسعار والعقود والفواتير والتحصيل'),
+                            trUI('حالة الاتصال حسب آخر ٤٥ ثانية من النشاط في تبويب ظاهر'),
+                            trUI('هوية الاستوديو والخدمات والنسخ الاحتياطي'),
+                            trUI('المصروفات والمرتبات والأصول والمستحقات'),
                             pendingTasks.filter((r) => overdue(r, today)).length +
-                              ' متأخرة من ' +
+                              trUI(' متأخرة من ') +
                               pendingTasks.length +
-                              ' مهمة غير مكتملة',
-                            'المهام والتسليمات والاجتماعات بتوقيت القاهرة',
+                              trUI(' مهمة غير مكتملة'),
+                            trUI('المهام والتسليمات والاجتماعات بتوقيت القاهرة'),
+                            trUI('اختيار المشاريع والمستندات اللي يقدر كل عميل يتابعها'),
                           ][page]}
                     </p>
                   </div>
@@ -949,7 +1086,7 @@ export default function Workspace({
                     !(page === 5 && section !== 0) &&
                     !(page === 6 && section !== 0) &&
                     !(page === 4 && section === 1) &&
-                    page !== 9 &&
+                    page !== 9 && page!==10 &&
                     !(tour && page === 5) &&
                     (headerAction[0] === 'member'
                       ? me.role === 'admin'
@@ -963,17 +1100,21 @@ export default function Workspace({
                         }
                       >
                         <Plus size={18} />
-                        {headerAction[1]}
+                        {trUI(headerAction[1])}
                       </button>
                     )}
-                </div>
+                </div>}
                 {clockTask && (
                   <button className="op-running" onClick={() => openDetail(clockTask)}>
                     <Timer size={15} />
-                    المؤقت يعمل · {clockTask.data.title}
+                    {trUI("المؤقت يعمل ·")} {clockTask.data.title}
                     <TimeLabel row={clockTask} />
                   </button>
                 )}
+                {page===11&&<WorkflowBoard rows={rows} members={members} projectId={flowProject} select={setProject}
+                  building={building} setBuilding={buildFlow} change={changeFlow} canMove={canEdit}
+                  canAdd={allowed('task')} editable={r=>canEdit(r)&&(me.role==='admin'||r.data.status!=='مكتملة')} edit={openDetail} add={add} go={go} canCreate={allowed('project')} tour={tour}/>}
+                {page===10 && me.role==='admin'&& <PortalHub clients={clients} rows={rows} act={act} tour={tour} shares={data.shares||[]}/>}
                 {page === 9 && (
                   <Calendar
                     rows={due}
@@ -986,7 +1127,7 @@ export default function Workspace({
                   />
                 )}
                 {page === 0 && (
-                  <Overview
+                  <Overview start={add}
                     key={me.email + me.role}
                     leaderboard={league}
                     control={layout}
@@ -1042,7 +1183,7 @@ export default function Workspace({
                     {toolbar(
                       <>
                         <Pick
-                          label="حالة المهمة"
+                          label={trUI("حالة المهمة")}
                           value={filter}
                           onChange={setFilter}
                           options={[
@@ -1059,7 +1200,7 @@ export default function Workspace({
                           aria-pressed={ownerFilter === me.email}
                           onClick={() => setOwnerFilter(ownerFilter === me.email ? '' : me.email)}
                         >
-                          مهامي
+                          {trUI("مهامي")}
                         </button>
                       </>,
                     )}
@@ -1092,7 +1233,7 @@ export default function Workspace({
                       <Pick
                         value={filter}
                         onChange={setFilter}
-                        label="حالة العميل"
+                        label={trUI("حالة العميل")}
                         options={[{ value: '', label: 'كل الحالات' }, 'نشط', 'محتمل', 'مؤرشف']}
                       />,
                     )}
@@ -1102,11 +1243,11 @@ export default function Workspace({
                         <Table className="records">
                           <TableHeader>
                             <TableRow>
-                              <TableHead>العميل</TableHead>
-                              <TableHead>جهة التواصل</TableHead>
-                              <TableHead>المسؤول</TableHead>
-                              {showCommercial && <TableHead>الفرص</TableHead>}
-                              <TableHead>الحالة</TableHead>
+                              <TableHead>{trUI("العميل")}</TableHead>
+                              <TableHead>{trUI("جهة التواصل")}</TableHead>
+                              <TableHead>{trUI("المسؤول")}</TableHead>
+                              {showCommercial && <TableHead>{trUI("الفرص")}</TableHead>}
+                              <TableHead>{trUI("الحالة")}</TableHead>
                               <TableHead />
                             </TableRow>
                           </TableHeader>
@@ -1116,33 +1257,33 @@ export default function Workspace({
                               .filter((r) => !filter || r.data.status === filter)
                               .map((r) => (
                                 <TableRow key={r.id}>
-                                  <TableCell data-label="العميل">
+                                  <TableCell data-k-field="العميل" data-label={trUI("العميل")}>
                                     <button className="client-cell" onClick={() => setClient(r.id)}>
                                       <span className="avatar">{r.data.name.slice(0, 2)}</span>
                                       <span>
                                         <b>{r.data.name}</b>
-                                        <small>{r.data.industry || 'بدون تصنيف'}</small>
+                                        <small>{r.data.industry || trUI('بدون تصنيف')}</small>
                                       </span>
                                     </button>
                                   </TableCell>
-                                  <TableCell data-label="جهة التواصل">
+                                  <TableCell data-k-field="جهة التواصل" data-label={trUI("جهة التواصل")}>
                                     {r.data.contact || '—'}
                                     <small className="cell-sub" dir="ltr">
                                       {r.data.phone}
                                     </small>
                                   </TableCell>
-                                  <TableCell data-label="المسؤول">{ownerName(r.owner)}</TableCell>
+                                  <TableCell data-k-field="المسؤول" data-label={trUI("المسؤول")}>{ownerName(r.owner)}</TableCell>
                                   {showCommercial && (
-                                    <TableCell data-label="الفرص">
+                                    <TableCell data-k-field="الفرص" data-label={trUI("الفرص")}>
                                       {nums(deals.filter((d) => d.clientId === r.id).length)}
                                     </TableCell>
                                   )}
-                                  <TableCell data-label="الحالة">
+                                  <TableCell data-k-field="الحالة" data-label={trUI("الحالة")}>
                                     <Badge text={r.data.status} />
                                   </TableCell>
                                   <TableCell className="record-action">
                                     <button
-                                      aria-label={'فتح ' + r.data.name}
+                                      aria-label={trUI('فتح ') + r.data.name}
                                       className="icon-button"
                                       onClick={() => setClient(r.id)}
                                     >
@@ -1156,7 +1297,7 @@ export default function Workspace({
                       ) : (
                         <EmptyState
                           title={
-                            allowed('client') ? 'ابدأ بعلاقة جديدة' : 'مفيش عملاء مرتبطين بحسابك حاليًا'
+                            allowed('client') ? trUI('ابدأ بعلاقة جديدة') : trUI('مفيش عملاء مرتبطين بحسابك حاليًا')
                           }
                           text={
                             allowed('client')
@@ -1166,7 +1307,7 @@ export default function Workspace({
                           action={
                             allowed('client') && (
                               <button className="primary" onClick={() => add('client')}>
-                                إضافة عميل
+                                {trUI("إضافة عميل")}
                               </button>
                             )
                           }
@@ -1180,7 +1321,7 @@ export default function Workspace({
                     {toolbar(
                       <>
                         <Pick
-                          label="مرحلة الفرصة"
+                          label={trUI("مرحلة الفرصة")}
                           value={filter}
                           onChange={setFilter}
                           options={[{ value: '', label: 'كل المراحل' }, ...stages]}
@@ -1191,13 +1332,13 @@ export default function Workspace({
                           className={view === 'board' ? 'active' : ''}
                           onClick={() => setView('board')}
                         >
-                          لوحة
+                          {trUI("لوحة")}
                         </button>
                         <button
                           className={view === 'table' ? 'active' : ''}
                           onClick={() => setView('table')}
                         >
-                          جدول
+                          {trUI("جدول")}
                         </button>
                       </div>,
                     )}
@@ -1220,11 +1361,11 @@ export default function Workspace({
                         <Table className="records">
                           <TableHeader>
                             <TableRow>
-                              <TableHead>الفرصة</TableHead>
-                              <TableHead>العميل</TableHead>
-                              <TableHead>القيمة</TableHead>
-                              <TableHead>المرحلة</TableHead>
-                              <TableHead>المتابعة</TableHead>
+                              <TableHead>{trUI("الفرصة")}</TableHead>
+                              <TableHead>{trUI("العميل")}</TableHead>
+                              <TableHead>{trUI("القيمة")}</TableHead>
+                              <TableHead>{trUI("المرحلة")}</TableHead>
+                              <TableHead>{trUI("المتابعة")}</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1233,19 +1374,19 @@ export default function Workspace({
                               .filter((r) => !filter || r.data.stage === filter)
                               .map((r) => (
                                 <TableRow key={r.id}>
-                                  <TableCell data-label="الفرصة">
+                                  <TableCell data-k-field="الفرصة" data-label={trUI("الفرصة")}>
                                     <button className="cell-title" onClick={() => openDetail(r)}>
                                       {r.data.title}
                                     </button>
                                   </TableCell>
-                                  <TableCell data-label="العميل">{clientName(r.clientId)}</TableCell>
-                                  <TableCell data-label="القيمة">
+                                  <TableCell data-k-field="العميل" data-label={trUI("العميل")}>{clientName(r.clientId)}</TableCell>
+                                  <TableCell data-k-field="القيمة" data-label={trUI("القيمة")}>
                                     {money(r.data.value, r.data.currency)}
                                   </TableCell>
-                                  <TableCell data-label="المرحلة">
+                                  <TableCell data-k-field="المرحلة" data-label={trUI("المرحلة")}>
                                     <Badge text={r.data.stage} />
                                   </TableCell>
-                                  <TableCell data-label="المتابعة">
+                                  <TableCell data-k-field="المتابعة" data-label={trUI("المتابعة")}>
                                     {r.data.nextAction || '—'}
                                     <small className="cell-sub">{r.data.due}</small>
                                   </TableCell>
@@ -1256,7 +1397,7 @@ export default function Workspace({
                         {!deals.filter(matching).filter((r) => !filter || r.data.stage === filter)
                           .length && (
                           <EmptyState
-                            title="لا توجد فرص مطابقة"
+                            title={trUI("لا توجد فرص مطابقة")}
                             text="جرّب تغيير البحث أو إضافة فرصة."
                           />
                         )}
@@ -1264,8 +1405,7 @@ export default function Workspace({
                     )}
                     {view === 'board' && (
                       <p className="section-note">
-                        اسحب الكارت بين المراحل، أو استخدم قائمة النقل. الخسارة تتطلب سببًا قبل الحفظ.
-                        المبالغ بعملاتها الأصلية.
+                        {trUI("اسحب الكارت بين المراحل، أو استخدم قائمة النقل. الخسارة تتطلب سببًا قبل الحفظ. المبالغ بعملاتها الأصلية.")}
                       </p>
                     )}
                   </>
@@ -1276,7 +1416,7 @@ export default function Workspace({
                       <Pick
                         value={filter}
                         onChange={setFilter}
-                        label="حالة المشروع"
+                        label={trUI("حالة المشروع")}
                         options={[
                           { value: '', label: 'كل الحالات' },
                           'لم يبدأ',
@@ -1305,28 +1445,29 @@ export default function Workspace({
                               <button className="muted" onClick={() => setClient(r.clientId)}>
                                 {clientName(r.clientId)}
                               </button>
-                              <p>{r.data.notes || 'أضف نطاق العمل والتسليمات.'}</p>
+                              <p>{r.data.notes || trUI('أضف نطاق العمل والتسليمات.')}</p>
                               <div className="line-title">
-                                <small>التسليمات المكتملة</small>
+                                <small>{trUI("التسليمات المكتملة")}</small>
                                 <small>
                                   {nums(complete)} / {nums(ts.length)}
                                 </small>
                               </div>
                               <Progress value={ts.length ? (complete / ts.length) * 100 : 0} />
                               <div className="line-title">
-                                <small>{r.data.due || 'بدون موعد تسليم'}</small>
+                                <small>{r.data.due || trUI('بدون موعد تسليم')}</small>
                                 <span className="mini-avatar" title={ownerName(r.owner)}>
-                                  {ownerName(r.owner).slice(0, 1)}
+                                  <Avatar email={r.owner} name={ownerName(r.owner)} size={30}/>
                                 </span>
                               </div>
+                              <div className="kg-project-actions"><button className="text-button" onClick={()=>{setProject(r.id);go(11)}}><Workflow size={16}/>{t('سير العمل')}</button>
                               {allowed('task') && (
                                 <button
                                   className="text-button"
                                   onClick={() => add('task', r.clientId, { projectId: r.id })}
                                 >
-                                  <Plus size={15} /> إضافة مهمة تسليم
+                                  <Plus size={15} /> {trUI("إضافة مهمة تسليم")}
                                 </button>
-                              )}
+                              )}</div>
                             </section>
                           );
                         })}
@@ -1335,7 +1476,7 @@ export default function Workspace({
                       .length && (
                       <div className="panel">
                         <EmptyState
-                          title="مساحة للأفكار التي تتحقق"
+                          title={trUI("مساحة للأفكار التي تتحقق")}
                           text="أنشئ مشروعًا للعميل، ثم أضف مهام التسليم لتتابع تقدمه."
                         />
                       </div>
@@ -1345,7 +1486,7 @@ export default function Workspace({
                 {page === 4 && (
                   <>
                     <Sections
-                      label="أقسام المستندات"
+                      label={trUI("أقسام المستندات")}
                       items={['المستندات', 'التحصيل']}
                       value={section}
                       onChange={(i) => {
@@ -1361,12 +1502,12 @@ export default function Workspace({
                         {' '}
                         {toolbar(
                           <Pick
-                            label="نوع المستند"
+                            label={trUI("نوع المستند")}
                             value={filter}
                             onChange={setFilter}
                             options={[
                               { value: '', label: 'كل المستندات' },
-                              ...Object.entries(docKinds).map(([value, label]) => ({ value, label })),
+                              ...Object.entries(docKinds).map(([value, label]) => ({ value, label: trUI(label) })),
                             ]}
                           />,
                         )}
@@ -1380,10 +1521,10 @@ export default function Workspace({
                       <>
                         {toolbar()}
                         <div className="section-heading">
-                          <h2>التحصيل</h2>
+                          <h2>{trUI("التحصيل")}</h2>
                           {allowed('payment') && (
                             <button className="secondary" onClick={() => add('payment')}>
-                              <Plus size={16} /> تسجيل دفعة
+                              <Plus size={16} /> {trUI("تسجيل دفعة")}
                             </button>
                           )}
                         </div>
@@ -1391,25 +1532,25 @@ export default function Workspace({
                           <Table className="records">
                             <TableHeader>
                               <TableRow>
-                                <TableHead>الفاتورة</TableHead>
-                                <TableHead>العميل</TableHead>
-                                <TableHead>المتبقي</TableHead>
-                                <TableHead>الاستحقاق</TableHead>
-                                <TableHead>الحالة</TableHead>
+                                <TableHead>{trUI("الفاتورة")}</TableHead>
+                                <TableHead>{trUI("العميل")}</TableHead>
+                                <TableHead>{trUI("المتبقي")}</TableHead>
+                                <TableHead>{trUI("الاستحقاق")}</TableHead>
+                                <TableHead>{trUI("الحالة")}</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
                               {invoices.filter(matching).map((r) => (
                                 <TableRow key={r.id}>
-                                  <TableCell data-label="الفاتورة">
+                                  <TableCell data-k-field="الفاتورة" data-label={trUI("الفاتورة")}>
                                     <button onClick={() => setPreview(r)}>{r.data.number}</button>
                                   </TableCell>
-                                  <TableCell data-label="العميل">{clientName(r.clientId)}</TableCell>
-                                  <TableCell data-label="المتبقي">
+                                  <TableCell data-k-field="العميل" data-label={trUI("العميل")}>{clientName(r.clientId)}</TableCell>
+                                  <TableCell data-k-field="المتبقي" data-label={trUI("المتبقي")}>
                                     {money(outstanding(r), r.data.currency)}
                                   </TableCell>
-                                  <TableCell data-label="الاستحقاق">{r.data.due || '—'}</TableCell>
-                                  <TableCell data-label="الحالة">
+                                  <TableCell data-k-field="الاستحقاق" data-label={trUI("الاستحقاق")}>{r.data.due || '—'}</TableCell>
+                                  <TableCell data-k-field="الحالة" data-label={trUI("الحالة")}>
                                     <Badge
                                       text={
                                         outstanding(r) === 0
@@ -1426,7 +1567,7 @@ export default function Workspace({
                           </Table>
                           {!invoices.length && (
                             <p className="padded muted">
-                              الفواتير الصادرة تظهر هنا مع المبالغ المتبقية.
+                              {trUI("الفواتير الصادرة تظهر هنا مع المبالغ المتبقية.")}
                             </p>
                           )}
                         </div>
@@ -1437,7 +1578,7 @@ export default function Workspace({
                 {page === 5 && (
                   <>
                     <Sections
-                      label="أقسام الفريق"
+                      label={trUI("أقسام الفريق")}
                       items={['الأعضاء', 'المنافسة', 'التقارير']}
                       value={section}
                       onChange={switchTo}
@@ -1445,41 +1586,41 @@ export default function Workspace({
                     {section === 0 && (
                       <div className="panel">
                         <div className="panel-title">
-                          <h2>الفريق ومسؤولياته</h2>
-                          <span className="chip">{nums(members.length)} أعضاء</span>
+                          <h2>{trUI("الفريق ومسؤولياته")}</h2>
+                          <span className="chip">{nums(members.length)} {trUI("أعضاء")}</span>
                         </div>
                         <Table className="records">
                           <TableHeader>
                             <TableRow>
-                              <TableHead>العضو</TableHead>
-                              <TableHead>الدور</TableHead>
-                              {showCommercial && <TableHead>الفرص المفتوحة</TableHead>}
-                              <TableHead>المتابعات</TableHead>
-                              <TableHead>الحساب</TableHead>
-                              <TableHead>الاتصال</TableHead>
+                              <TableHead>{trUI("العضو")}</TableHead>
+                              <TableHead>{trUI("الدور")}</TableHead>
+                              {showCommercial && <TableHead>{trUI("الفرص المفتوحة")}</TableHead>}
+                              <TableHead>{trUI("المتابعات")}</TableHead>
+                              <TableHead>{trUI("الحساب")}</TableHead>
+                              <TableHead>{trUI("الاتصال")}</TableHead>
                               <TableHead />
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {members.map((m) => (
                               <TableRow key={m.email}>
-                                <TableCell data-label="العضو">
-                                  <b>{m.name}</b>
+                                <TableCell data-k-field="العضو" data-label={trUI("العضو")}>
+                                  {m.active?<ProfileButton person={m}/>:<b>{m.name}</b>}
                                   <small className="cell-sub">{m.email}</small>
                                 </TableCell>
-                                <TableCell data-label="الدور">{roles[m.role]}</TableCell>
+                                <TableCell data-k-field="الدور" data-label={trUI("الدور")}>{trUI(roles[m.role])}</TableCell>
                                 {showCommercial && (
-                                  <TableCell data-label="الفرص المفتوحة">
+                                  <TableCell data-k-field="الفرص المفتوحة" data-label={trUI("الفرص المفتوحة")}>
                                     {nums(openDeals.filter((r) => r.owner === m.email).length)}
                                   </TableCell>
                                 )}
-                                <TableCell data-label="المتابعات">
+                                <TableCell data-k-field="المتابعات" data-label={trUI("المتابعات")}>
                                   {nums(pendingTasks.filter((r) => r.owner === m.email).length)}
                                 </TableCell>
-                                <TableCell data-label="الحساب">
+                                <TableCell data-k-field="الحساب" data-label={trUI("الحساب")}>
                                   <Badge text={m.active ? 'نشط' : 'موقوف'} />
                                 </TableCell>
-                                <TableCell data-label="الاتصال">
+                                <TableCell data-k-field="الاتصال" data-label={trUI("الاتصال")}>
                                   <Status member={m} online={online} />
                                 </TableCell>
                                 <TableCell className="record-action">
@@ -1490,7 +1631,7 @@ export default function Workspace({
                                       <button
                                         className="text-button"
                                         disabled={!!sending}
-                                        aria-label={'إعادة إرسال الدعوة إلى ' + m.name}
+                                        aria-label={trUI('إعادة إرسال الدعوة إلى ') + m.name}
                                         onClick={() => {
                                           if (
                                             window.confirm(
@@ -1501,13 +1642,13 @@ export default function Workspace({
                                         }}
                                       >
                                         <Mail size={15} />
-                                        {sending === m.email ? 'جارٍ الإرسال…' : 'إعادة الدعوة'}
+                                        {sending === m.email ? trUI('جارٍ الإرسال…') : trUI('إعادة الدعوة')}
                                       </button>
                                     )}
                                   {!tour && me.role === 'admin' && (
                                     <button
                                       className="icon-button"
-                                      aria-label={'تعديل ' + m.name}
+                                      aria-label={trUI('تعديل ') + m.name}
                                       onClick={() => setEdit({ kind: 'member', row: m })}
                                     >
                                       <Pencil size={16} />
@@ -1560,9 +1701,9 @@ export default function Workspace({
                             ))}
                         </div>
                         <p className="section-note">
-                          المؤشرات محسوبة من السجلات المتاحة لصلاحياتك.
+                          {trUI("المؤشرات محسوبة من السجلات المتاحة لصلاحياتك.")}
                           {showCommercial &&
-                            ' معدل الكسب = المكتسبة ÷ جميع الفرص المغلقة، عبر كل الفترات.'}
+                            trUI(' معدل الكسب = المكتسبة ÷ جميع الفرص المغلقة، عبر كل الفترات.')}
                         </p>
                       </>
                     )}
@@ -1571,7 +1712,7 @@ export default function Workspace({
                 {page === 6 && me.role === 'admin' && (
                   <>
                     <Sections
-                      label="أقسام الإعدادات"
+                      label={trUI("أقسام الإعدادات")}
                       items={[
                         'الخدمات',
                         'هوية المستندات',
@@ -1584,16 +1725,16 @@ export default function Workspace({
                     {section === 0 && (
                       <section className="panel">
                         <div className="panel-title">
-                          <h2>مكتبة خدمات كيرا</h2>
-                          <span className="chip">للإضافة السريعة للمستندات</span>
+                          <h2>{trUI("مكتبة خدمات كيرا")}</h2>
+                          <span className="chip">{trUI("للإضافة السريعة للمستندات")}</span>
                         </div>
                         {rows.filter((r) => r.kind === 'service').length ? (
                           <Table className="records">
                             <TableHeader>
                               <TableRow>
-                                <TableHead>الخدمة</TableHead>
-                                <TableHead>السعر</TableHead>
-                                <TableHead>التفاصيل</TableHead>
+                                <TableHead>{trUI("الخدمة")}</TableHead>
+                                <TableHead>{trUI("السعر")}</TableHead>
+                                <TableHead>{trUI("التفاصيل")}</TableHead>
                                 <TableHead />
                               </TableRow>
                             </TableHeader>
@@ -1602,17 +1743,17 @@ export default function Workspace({
                                 .filter((r) => r.kind === 'service')
                                 .map((r) => (
                                   <TableRow key={r.id}>
-                                    <TableCell data-label="الخدمة">{r.data.name}</TableCell>
-                                    <TableCell data-label="السعر">
+                                    <TableCell data-k-field="الخدمة" data-label={trUI("الخدمة")}>{r.data.name}</TableCell>
+                                    <TableCell data-k-field="السعر" data-label={trUI("السعر")}>
                                       {money(r.data.price, r.data.currency)}
                                     </TableCell>
-                                    <TableCell data-label="التفاصيل">{r.data.details}</TableCell>
+                                    <TableCell data-k-field="التفاصيل" data-label={trUI("التفاصيل")}>{r.data.details}</TableCell>
                                     <TableCell className="record-action">
                                       <button
                                         className="text-button"
                                         onClick={() => setEdit({ kind: 'service', row: r })}
                                       >
-                                        تعديل
+                                        {trUI("تعديل")}
                                       </button>
                                     </TableCell>
                                   </TableRow>
@@ -1621,7 +1762,7 @@ export default function Workspace({
                           </Table>
                         ) : (
                           <EmptyState
-                            title="خدماتك جاهزة لإعادة الاستخدام"
+                            title={trUI("خدماتك جاهزة لإعادة الاستخدام")}
                             text="أضف باقات كيرا وأسعارها لتختارها أثناء إعداد المستند."
                           />
                         )}
@@ -1630,18 +1771,18 @@ export default function Workspace({
                     {section === 1 && (
                       <section className="panel">
                         <div className="panel-title">
-                          <h2>هوية المستندات</h2>
+                          <h2>{trUI("هوية المستندات")}</h2>
                           <button
                             className="text-button"
                             onClick={() => setEdit({ kind: 'settings', row: studio })}
                           >
-                            <Pencil size={15} /> تعديل
+                            <Pencil size={15} /> {trUI("تعديل")}
                           </button>
                         </div>
                         <div className="padded">
                           <h3>{studio?.data.name || 'Kira Studio'}</h3>
                           <p className="muted">
-                            {studio?.data.email || 'أكمل بيانات الاستوديو قبل إصدار أول مستند.'}
+                            {studio?.data.email || trUI('أكمل بيانات الاستوديو قبل إصدار أول مستند.')}
                           </p>
                           <p className="muted">{studio?.data.address}</p>
                           <img src={asset('kira-logo.webp')} className="settings-logo" alt="Kira" />
@@ -1655,13 +1796,12 @@ export default function Workspace({
                         {!tour && (
                           <section className="panel">
                             <div className="panel-title">
-                              <h2>نقل البيانات ونسخة احتياطية</h2>
+                              <h2>{trUI("نقل البيانات ونسخة احتياطية")}</h2>
                               <Download size={18} />
                             </div>
                             <div className="padded">
                               <p className="muted">
-                                نزّل نسخة من السجلات المتاحة لك، أو استورد نسخة JSON من Glitch CRM
-                                القديم. الاستيراد يضيف البيانات ولا يمسح الموجود.
+                                {trUI("نزّل نسخة من السجلات المتاحة لك، أو استورد نسخة JSON من Glitch CRM القديم. الاستيراد يضيف البيانات ولا يمسح الموجود.")}
                               </p>
                               <div className="inline-actions">
                                 <button
@@ -1688,11 +1828,11 @@ export default function Workspace({
                                     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
                                   }}
                                 >
-                                  <Download size={16} /> تصدير نسخة
+                                  <Download size={16} /> {trUI("تصدير نسخة")}
                                 </button>
                                 <label className="secondary import-label">
                                   <Upload size={16} />
-                                  {busy ? 'جارٍ الاستيراد…' : 'استيراد Glitch'}
+                                  {busy ? trUI('جارٍ الاستيراد…') : trUI('استيراد Glitch')}
                                   <input
                                     type="file"
                                     accept=".json"
@@ -1709,10 +1849,10 @@ export default function Workspace({
                                           me,
                                           mutate,
                                         );
-                                        toast.success(`تم استيراد ${result} سجل`);
+                                        toast.success(lang(`تم استيراد ${result} سجل`, `Imported ${result} records`));
                                         await load(true);
                                       } catch (e: any) {
-                                        toast.error(e.message);
+                                        toast.error(trUI(e.message));
                                         await load(true);
                                       } finally {
                                         setBusy(false);
@@ -1722,8 +1862,7 @@ export default function Workspace({
                                 </label>
                               </div>
                               <p className="form-hint">
-                                الاستيراد يشمل العملاء والفرص. التواريخ القديمة غير الكاملة تحتاج مراجعة،
-                                والمسؤول الافتراضي هو المستورد.
+                                {trUI("الاستيراد يشمل العملاء والفرص. التواريخ القديمة غير الكاملة تحتاج مراجعة، والمسؤول الافتراضي هو المستورد.")}
                               </p>
                             </div>
                           </section>
@@ -1750,10 +1889,10 @@ export default function Workspace({
             />
           )}
           <Sheet open={!!selected} onOpenChange={(v) => !v && setClient(null)}>
-            <SheetContent side="left" className="client-sheet" dir="rtl">
+            <SheetContent side={en?"right":"left"} className="client-sheet" dir={flowDir()}>
               <SheetHeader className="sr-only">
                 <SheetTitle>{selected?.data.name}</SheetTitle>
-                <SheetDescription>ملف العميل</SheetDescription>
+                <SheetDescription>{trUI("ملف العميل")}</SheetDescription>
               </SheetHeader>
               {selected && (
                 <>
@@ -1762,12 +1901,13 @@ export default function Workspace({
                     <div>
                       <h2>{selected.data.name}</h2>
                       <p className="muted">
-                        {selected.data.industry || 'بدون تصنيف'} · {ownerName(selected.owner)}
+                        {selected.data.industry || trUI('بدون تصنيف')} · {ownerName(selected.owner)}
                       </p>
                     </div>
                     <Badge text={selected.data.status} />
                   </div>
                   <div className="contact-grid">
+                    <WhatsApp key={selected.id} phone={selected.data.phone||''} tour={tour}/>
                     {selected.data.contact && (
                       <span>
                         <Users size={15} />
@@ -1790,23 +1930,23 @@ export default function Workspace({
                   <div className="inline-actions sheet-actions">
                     {allowed('note') && (
                       <button className="primary" onClick={() => add('note', selected.id)}>
-                        <Plus size={16} /> تسجيل تواصل
+                        <Plus size={16} /> {trUI("تسجيل تواصل")}
                       </button>
                     )}
                     {allowed('task') && (
                       <button className="secondary" onClick={() => add('task', selected.id)}>
-                        متابعة
+                        {trUI("متابعة")}
                       </button>
                     )}
                     {allowed('document') && (
                       <button className="secondary" onClick={() => add('document', selected.id)}>
-                        مستند جديد
+                        {trUI("مستند جديد")}
                       </button>
                     )}
                     {canEdit(selected) && (
                       <button
                         className="icon-button"
-                        aria-label="تعديل العميل"
+                        aria-label={trUI("تعديل العميل")}
                         onClick={() => setEdit({ kind: 'client', row: selected })}
                       >
                         <Pencil size={16} />
@@ -1814,16 +1954,17 @@ export default function Workspace({
                     )}
                     <Remove row={selected} icon />
                   </div>
-                  <Tabs defaultValue="overview" dir="rtl" className="client-tabs">
+                  <Tabs defaultValue="overview" dir={flowDir()} className="client-tabs">
                     <TabsList variant="line">
-                      <TabsTrigger value="overview">النشاط</TabsTrigger>
-                      {showCommercial && <TabsTrigger value="deals">الفرص</TabsTrigger>}
-                      <TabsTrigger value="tasks">المهام</TabsTrigger>
-                      {showCommercial && <TabsTrigger value="documents">المستندات</TabsTrigger>}
-                      <TabsTrigger value="projects">المشروعات</TabsTrigger>
-                      {me.role === 'admin' && <TabsTrigger value="portal">بوابة العميل</TabsTrigger>}
+                      <TabsTrigger value="overview">{trUI("النشاط")}</TabsTrigger>
+                      {showCommercial && <TabsTrigger value="deals">{trUI("الفرص")}</TabsTrigger>}
+                      <TabsTrigger value="tasks">{trUI("المهام")}</TabsTrigger>
+                      {showCommercial && <TabsTrigger value="documents">{trUI("المستندات")}</TabsTrigger>}
+                      <TabsTrigger value="projects">{trUI("المشروعات")}</TabsTrigger>
+                      {me.role === 'admin' && <TabsTrigger value="portal">{trUI("بوابة العميل")}</TabsTrigger>}
                     </TabsList>
                     <TabsContent value="overview">
+                      <Journey clientId={selected.id} rows={rows} members={members} open={openDetail} financial={showCommercial}/>
                       {selected.data.notes && <p className="client-notes">{selected.data.notes}</p>}
                       {rows
                         .filter((r) => r.kind === 'note' && r.clientId === selected.id)
@@ -1836,7 +1977,7 @@ export default function Workspace({
                             </div>
                             <p>{r.data.body}</p>
                             <small>
-                              {ownerName(r.owner)} · {new Date(r.updatedAt).toLocaleDateString('ar-EG')}
+                              {ownerName(r.owner)} · {new Date(r.updatedAt).toLocaleDateString(uiLocale())}
                             </small>
                           </div>
                         ))}
@@ -1846,9 +1987,9 @@ export default function Workspace({
                           .map((a) => (
                             <div key={a.id}>
                               <span className="timeline-dot" />
-                              <b>{a.message}</b>
+                              <b>{trUI(a.message)}</b>
                               <small>
-                                {a.actor} · {new Date(a.createdAt).toLocaleString('ar-EG')}
+                                {a.actor} · {new Date(a.createdAt).toLocaleString(uiLocale())}
                               </small>
                             </div>
                           ))}
@@ -1859,7 +2000,7 @@ export default function Workspace({
                         <div className="inline-actions">
                           {allowed('deal') && (
                             <button className="secondary" onClick={() => add('deal', selected.id)}>
-                              إضافة فرصة
+                              {trUI("إضافة فرصة")}
                             </button>
                           )}
                         </div>
@@ -1883,7 +2024,7 @@ export default function Workspace({
                                     })
                                   }
                                 >
-                                  بدء مشروع
+                                  {trUI("بدء مشروع")}
                                 </button>
                               )}
                               {allowed('document') && (
@@ -1905,7 +2046,7 @@ export default function Workspace({
                                     })
                                   }
                                 >
-                                  عرض سعر
+                                  {trUI("عرض سعر")}
                                 </button>
                               )}
                             </div>
@@ -1949,10 +2090,10 @@ export default function Workspace({
           </Sheet>
           {detail && (
             <Sheet open onOpenChange={(v) => !v && setDetail(null)}>
-              <SheetContent side="left" dir="rtl" className="client-sheet">
+              <SheetContent side={en?"right":"left"} dir={flowDir()} className="client-sheet">
                 <SheetHeader>
-                  <SheetTitle>{detail.title}</SheetTitle>
-                  <SheetDescription>اضغط على أي سجل لفتح تفاصيله.</SheetDescription>
+                  <SheetTitle>{trUI(detail.title)}</SheetTitle>
+                  <SheetDescription>{trUI("اضغط على أي سجل لفتح تفاصيله.")}</SheetDescription>
                 </SheetHeader>
                 <div className="padded">
                   {detail.items.some((x) => rows.some((r) => r.id === x.id)) ? (
@@ -1966,11 +2107,11 @@ export default function Workspace({
                           onClick={() => openDetail(r)}
                         >
                           <b>
-                            {r.data.name || r.data.title}
+                            {r.data.name || r.data.title || (r.kind==='payment'?clientName(r.clientId)+' · '+r.data.amount:'—')}
                             <small className="cell-sub">
                               {r.kind === 'task' && !r.clientId
-                                ? 'مهمة عادية · ' + ownerName(r.owner)
-                                : labels[r.kind]}{' '}
+                                ? trUI('مهمة عادية · ') + ownerName(r.owner)
+                                : r.kind==='payment'?lang('دفعة','Payment'):trUI(labels[r.kind])}{' '}
                               {r.clientId ? ' · ' + clientName(r.clientId) : ''}{' '}
                               {r.data.due ? ' · ' + r.data.due : ''}
                             </small>
@@ -1978,13 +2119,13 @@ export default function Workspace({
                           <span>
                             {r.kind === 'document'
                               ? money(outstanding(r), r.data.currency)
-                              : r.data.stage || r.data.status}
+                              : trUI(r.data.stage || r.data.status)}
                           </span>
                           <ArrowUpLeft size={16} />
                         </button>
                       ))
                   ) : (
-                    <EmptyState title="لا توجد سجلات" text="ستظهر التفاصيل هنا عند إضافة بيانات." />
+                    <EmptyState title={trUI("لا توجد سجلات")} text="ستظهر التفاصيل هنا عند إضافة بيانات." />
                   )}
                 </div>
               </SheetContent>
@@ -2083,7 +2224,10 @@ export default function Workspace({
         if (kind === 'document') setPreview(null);
       }}
     >
-      {workspace}
+      <Directory me={me??null} members={members} rows={rows} tour={tour} online={online} install={()=>showInstall(true)} logout={logout}>
+       {workspace}
+       {install&&<Install close={()=>showInstall(false)} tour={tour}/>}
+      </Directory>
     </RemovalProvider>
   );
 }

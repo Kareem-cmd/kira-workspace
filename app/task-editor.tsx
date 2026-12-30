@@ -1,3 +1,7 @@
+import { t as trUI, direction as flowDir } from '@/lib/locale';
+import {flowLanes,laneOf,predecessors,validParent} from '@/lib/workflow';
+import {planDates} from '@/lib/insights';
+import {lang as l} from '@/lib/locale';
 import { Remove } from './recycle';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -56,6 +60,11 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
     ...row?.data,
     ...edit.data,
   }));
+  const [repeat,setRepeat]=useState(0),[cycles,setCycles]=useState(3),[created,setCreated]=useState(0),[ack,setAck]=useState(false);
+  let schedule:string[]=[];
+  if(repeat && draft.due) {
+    try { schedule=planDates(draft.due,cycles,repeat); } catch { /* An incomplete date field is not a schedule. */ }
+  }
   const [reviewNote, writeNote] = useState('');
   const [discussion, discuss] = useState(false);
   const [activityMounted, showActivity] = useState(false);
@@ -73,7 +82,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
     try {
       await navigator.clipboard.writeText(url.href);
       showLink('');
-      toast.success('اتنسخ رابط المهمة. فتحه محتاج حساب له صلاحية.');
+      toast.success(trUI('اتنسخ رابط المهمة. فتحه محتاج حساب له صلاحية.'));
     } catch {
       showLink(url.href);
     }
@@ -89,6 +98,9 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
   const [checking, check] = useState(!!row),
     [refresh, refetch] = useState(0),
     [step, writeStep] = useState('');
+  const flowRow={...row,id:row?.id||'',data:draft,clientId:cid,kind:'task'} as Row;
+  const dependencies=predecessors(flowRow);
+  const eligible=rows.filter(other=>validParent(flowRow,other));
   const admin = me.role === 'admin';
   const restricted = !!cid || !!(row && needsApproval(row)) || owner !== me.email;
   const locked = !admin && restricted && row?.data.status === 'مكتملة';
@@ -107,7 +119,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
   const team = members.filter((m) => m.active || m.email === owner);
   const onChoose = (files: File[]) => {
     try {
-      if (added.length + files.length > 8) throw Error('أضف ٨ ملفات بحد أقصى في المرة الواحدة.');
+      if (added.length + files.length > 8) throw Error(trUI('أضف ٨ ملفات بحد أقصى في المرة الواحدة.'));
       files.forEach(validateAttachment);
       addFiles((old) => [
         ...old,
@@ -145,14 +157,17 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
   const submit = async () => {
     if (busy) return;
     if (discussion || locked) return;
-    if (review && !reviewNote.trim()) return setError('اكتب التعديلات المطلوبة قبل الحفظ.');
-    if (!draft.title.trim()) return setError('اكتب عنوان المهمة.');
-    if (draft.dueTime && !draft.due) return setError('اختار تاريخ التسليم مع الوقت.');
+    if (review && !reviewNote.trim()) return setError(trUI('اكتب التعديلات المطلوبة قبل الحفظ.'));
+    if (!draft.title.trim()) return setError(trUI('اكتب عنوان المهمة.'));
+    if (draft.dueTime && !draft.due) return setError(trUI('اختار تاريخ التسليم مع الوقت.'));
+    if(repeat&&(!schedule.length||draft.status!=='مفتوحة'||added.length||!ack))return setError(l('حدّد موعدًا وحالة مفتوحة وأكّد الجدول بدون مرفقات.','Set a due date, use Open status, remove attachments and confirm the schedule.'));
     const items =
       step.trim() && steps.length < 40 ? [...steps, { text: step.trim(), done: false }] : steps;
     setBusy(true);
     setError('');
     try {
+      const dates=repeat?schedule:[draft.due];
+      for(let i=created;i<dates.length;i++){
       await save({
         kind: 'task',
         id: row?.id,
@@ -161,10 +176,12 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
         assign: me.role === 'admin',
         reviewNote: review ? reviewNote : '',
         clientId: cid,
-        data: { ...draft, title: draft.title.trim(), steps: items },
+        data: { ...draft, due:dates[i], title: draft.title.trim(), steps: items },
         added,
         removed,
       });
+      if(repeat)setCreated(i+1);
+      }
       edit.onSaved?.(owner !== me.email);
       close();
     } catch (e: any) {
@@ -176,7 +193,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && close()}>
       <DialogContent
-        dir="rtl"
+        dir={flowDir()}
         className="editor k-task-editor"
         onOpenAutoFocus={(e) => {
           if (row) e.preventDefault();
@@ -187,27 +204,27 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
             <span className="k-task-kicker">
               <Flag size={14} /> KIRA / TASKS
             </span>
-            {row ? 'تفاصيل المهمة' : 'مهمة جديدة'}
+            {row ? trUI('تفاصيل المهمة') : trUI('مهمة جديدة')}
           </DialogTitle>
           <DialogDescription>
-            {row?.data.assignedBy ? 'أضافها أو أسندها ' + row.data.assignedBy + ' · ' : ''}
+            {row?.data.assignedBy ? trUI('أضافها أو أسندها ') + row.data.assignedBy + ' · ' : ''}
             {cid
-              ? 'مرتبطة بالعميل ' + (linked?.data.name || '')
-              : 'بدون عميل · يراها المسؤول والمدير فقط'}
+              ? trUI('مرتبطة بالعميل ') + (linked?.data.name || '')
+              : trUI('بدون عميل · يراها المسؤول والمدير فقط')}
           </DialogDescription>
           {!!row && !tour && (
             <button type="button" className="k-copy-link" onClick={copyLink}>
               <Link2 size={15} />
-              نسخ رابط المهمة
+              {trUI("نسخ رابط المهمة")}
             </button>
           )}
           {row && (
             <div className="op-nav op-detail-tabs">
               <button type="button" aria-pressed={!discussion} onClick={() => discuss(false)}>
-                التفاصيل
+                {trUI("التفاصيل")}
               </button>
               <button type="button" aria-pressed={discussion} onClick={() => activity(activityTab)}>
-                النشاط والوقت {latest?.comments ? ' · ' + latest.comments : ''}
+                {trUI("النشاط والوقت")} {latest?.comments ? ' · ' + latest.comments : ''}
                 {latest?.started ? ' ●' : ''}
               </button>
             </div>
@@ -233,63 +250,63 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
             </div>
           )}
           <fieldset disabled={busy || locked} hidden={discussion}>
-            {locked && <p className="op-caption">اعتمد المدير المهمة. التعديل متاح بعد إعادة فتحها.</p>}
+            {locked && <p className="op-caption">{trUI("اعتمد المدير المهمة. التعديل متاح بعد إعادة فتحها.")}</p>}
             {row && row.data.status === 'قيد المراجعة' && admin && (
               <div className="op-verdict">
-                <strong>بانتظار قرارك</strong>
+                <strong>{trUI("بانتظار قرارك")}</strong>
                 <button
                   type="button"
                   aria-pressed={draft.status === 'مكتملة'}
                   onClick={() => set('status', 'مكتملة')}
                 >
-                  اعتماد
+                  {trUI("اعتماد")}
                 </button>
                 <button
                   type="button"
                   aria-pressed={draft.status === 'مطلوب تعديل'}
                   onClick={() => set('status', 'مطلوب تعديل')}
                 >
-                  طلب تعديل
+                  {trUI("طلب تعديل")}
                 </button>
               </div>
             )}
             {row && row.data.status === 'مطلوب تعديل' && (
               <button type="button" className="op-verdict" onClick={() => activity(1)}>
-                راجع ملاحظات المدير في سجل الحالة ←
+                {trUI("راجع ملاحظات المدير في سجل الحالة ←")}
               </button>
             )}
 
             <div className="form-grid">
               {manualLink && (
-                <Field label="انسخ رابط المهمة" wide>
+                <Field label={trUI("انسخ رابط المهمة")} wide>
                   <input
                     dir="ltr"
-                    aria-label="رابط المهمة"
+                    aria-label={trUI("رابط المهمة")}
                     readOnly
                     onFocus={(e) => e.target.select()}
                     value={manualLink}
                   />
                 </Field>
               )}
-              <Field label="عنوان المهمة *" wide>
+              <Field label={trUI("عنوان المهمة *")} wide>
                 <input
                   className="k-title-input"
-                  aria-label="عنوان المهمة"
-                  placeholder="ما المطلوب إنجازه؟"
+                  aria-label={trUI("عنوان المهمة")}
+                  placeholder={trUI("ما المطلوب إنجازه؟")}
                   value={draft.title}
                   maxLength={250}
                   onChange={(e) => set('title', e.target.value)}
                 />
               </Field>
-              <Field label="المسؤول">
+              <Field label={trUI("المسؤول")}>
                 {me.role === 'admin' ? (
                   <Pick
-                    label="المسؤول"
+                    label={trUI("المسؤول")}
                     value={owner}
-                    onChange={setOwner}
+                    onChange={v=>{setOwner(v);setAck(false)}}
                     options={team.map((m) => ({
                       value: m.email,
-                      label: m.name + (m.email === me.email ? ' · أنا' : ''),
+                      label: m.name + (m.email === me.email ? l(' · أنا',' · me') : ''),
                     }))}
                   />
                 ) : (
@@ -299,18 +316,18 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                   </strong>
                 )}
               </Field>
-              <Field label="الحالة">
+              <Field label={trUI("الحالة")}>
                 <Pick
-                  label="الحالة"
+                  label={trUI("الحالة")}
                   value={draft.status}
                   onChange={(v) => set('status', v)}
                   options={availableStates(admin, restricted, row?.data.status || '')}
                 />
               </Field>
               {review && (
-                <Field label="التعديلات المطلوبة *" wide>
+                <Field label={trUI("التعديلات المطلوبة *")} wide>
                   <textarea
-                    aria-label="التعديلات المطلوبة"
+                    aria-label={trUI("التعديلات المطلوبة")}
                     value={reviewNote}
                     onChange={(e) => writeNote(e.target.value)}
                     maxLength={1000}
@@ -318,42 +335,52 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                   />
                 </Field>
               )}
-              <Field label="تاريخ التسليم">
+              <Field label={trUI("تاريخ التسليم")}>
                 <input
-                  aria-label="تاريخ التسليم"
+                  aria-label={trUI("تاريخ التسليم")}
+                  disabled={!!created}
                   type="date"
                   value={draft.due || ''}
                   onChange={(e) => {
-                    set('due', e.target.value);
+                    set('due', e.target.value);setAck(false);
                     if (!e.target.value) set('dueTime', '');
                   }}
                 />
               </Field>
-              <Field label="الوقت · القاهرة">
+              <Field label={trUI("الوقت · القاهرة")}>
                 <input
-                  aria-label="وقت التسليم"
+                  aria-label={trUI("وقت التسليم")}
                   type="time"
                   disabled={!draft.due}
                   value={draft.dueTime || ''}
                   onChange={(e) => set('dueTime', e.target.value)}
                 />
               </Field>
-              <Field label="الأولوية">
+              {!row&&<div className="wide kx-repeat">
+               <Field label={l('تكرار المهمة','Repeat task')}><select disabled={!!created} value={repeat} onChange={e=>{setRepeat(+e.target.value);setAck(false)}}>
+                <option value={0}>{l('مرة واحدة','Once')}</option><option value={1}>{l('كل يوم','Daily')}</option><option value={7}>{l('كل أسبوع','Weekly')}</option><option value={14}>{l('كل أسبوعين','Every two weeks')}</option><option value={28}>{l('كل 4 أسابيع','Every four weeks')}</option>
+               </select></Field>
+               {!!repeat&&<><Field label={l('عدد المرات','Occurrences')}><select disabled={!!created} value={cycles} onChange={e=>{setCycles(+e.target.value);setAck(false)}}>{[2,3,4,5,6,7,8,9,10,11,12].map(n=><option key={n}>{n}</option>)}</select></Field>
+               <small dir="ltr">{schedule.length?schedule.join(' · '):l('اختر تاريخ تسليم صحيحًا','Choose a valid first due date')}</small>
+               {!!created&&<p>{l('تم حفظ ','Saved ')+created+l(' مهام، هتكمّل المواعيد الباقية فقط.',' tasks. Only remaining dates will be saved.')}</p>}
+               <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>{l('إنشاء المهام دي دلوقتي كمهام مفتوحة مستقلة من غير مرفقات. ','Create separate open tasks now, without attachments. ')}{!tour&&owner!==me.email&&l('لكل مهمة إشعار منفصل للمسؤول.','Each assignment sends a separate notification.')}</label></>}
+              </div>}
+              <Field label={trUI("الأولوية")}>
                 <Pick
-                  label="الأولوية"
+                  label={trUI("الأولوية")}
                   value={draft.priority}
                   onChange={(v) => set('priority', v)}
                   options={['عادية', 'عاجلة']}
                 />
               </Field>
               {!row && me.role !== 'finance' && (
-                <Field label="العميل · اختياري">
+                <Field label={trUI("العميل · اختياري")}>
                   <Pick
-                    label="العميل"
+                    label={trUI("العميل")}
                     value={cid}
                     onChange={(id) => {
                       setCid(id);
-                      set('projectId', '');
+                      set('projectId', '');set('flowAfter',[]);
                     }}
                     options={[
                       { value: '', label: 'بدون عميل' },
@@ -365,11 +392,11 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                 </Field>
               )}
               {!!cid && (
-                <Field label="المشروع">
+                <Field label={trUI("المشروع")}>
                   <Pick
-                    label="المشروع"
+                    label={trUI("المشروع")}
                     value={draft.projectId || ''}
-                    onChange={(v) => set('projectId', v)}
+                    onChange={(v) => {set('projectId', v);set('flowAfter',[])}}
                     options={[
                       { value: '', label: 'بدون مشروع' },
                       ...rows
@@ -379,21 +406,36 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                   />
                 </Field>
               )}
+              {!!draft.projectId&&<section className="wide kg-relations">
+                <label>{l('مرحلة سير العمل','Workflow stage')}
+                  <select value={laneOf(flowRow)} onChange={e=>{set('flowLane',e.target.value)}}>
+                  {flowLanes.map((v,i)=><option key={v} value={v}>{l(['استلام وتخطيط','التصميم والتنفيذ','المراجعة والتسليم'][i],['Brief & planning','Production','Review & delivery'][i])}</option>)}</select>
+                </label>
+                {<details open={dependencies.length>0||!!edit.data?.flowLane}><summary>{l('يعتمد على','Depends on')} · {dependencies.length}</summary>
+                  <small>{l('اختار المهام المطلوب إتمامها قبل البدء.','Choose the tasks that must finish first.')}</small>
+                  {eligible.length===0&&<p>{l('مفيش مهام تانية في المشروع','No other tasks in this project')}</p>}
+                  {eligible.map(parent=><label key={parent.id}><input type="checkbox" checked={dependencies.includes(parent.id)}
+                    disabled={!dependencies.includes(parent.id)&&dependencies.length>=12}
+                    onChange={e=>set('flowAfter',e.target.checked?[...dependencies,parent.id]:dependencies.filter(x=>x!==parent.id))}/>
+                    {parent.data.title} · {trUI(parent.data.status)}</label>)}
+                  {dependencies.filter(id=>!eligible.some(x=>x.id===id)).map(id=><button type="button" key={id} onClick={()=>set('flowAfter',dependencies.filter(x=>x!==id))}>{l('فك ارتباط بخطوة غير متاحة','Remove unavailable dependency')}</button>)}
+                </details>}
+              </section>}
               {assign && (
                 <div className="wide k-mail-note">
                   <Mail size={16} />
                   <span>
-                    {tour ? 'معاينة فقط، لن يتم الإرسال. ' : 'هنبعت إشعار ورابط المهمة إلى '}
+                    {tour ? trUI('معاينة فقط، لن يتم الإرسال. ') : trUI('هنبعت إشعار ورابط المهمة إلى ')}
                     <bdi>{owner}</bdi>
-                    {cid && ' · الإسناد يتيح الوصول للعميل حسب دور العضو.'}
+                    {cid && trUI(' · الإسناد يتيح الوصول للعميل حسب دور العضو.')}
                   </span>
                 </div>
               )}
-              <Field label="التفاصيل" wide>
+              <Field label={trUI("التفاصيل")} wide>
                 <textarea
                   maxLength={10000}
-                  aria-label="تفاصيل المهمة"
-                  placeholder="المطلوب، مراجع الشغل، ومعايير التسليم…"
+                  aria-label={trUI("تفاصيل المهمة")}
+                  placeholder={trUI("المطلوب، مراجع الشغل، ومعايير التسليم…")}
                   value={draft.notes || ''}
                   onChange={(e) => set('notes', e.target.value)}
                   rows={3}
@@ -401,7 +443,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
               </Field>
               <div className="wide k-checklist">
                 <h3>
-                  خطوات التنفيذ{' '}
+                  {trUI("خطوات التنفيذ")}{' '}
                   <small>
                     {steps.filter((s) => s.done).length} / {steps.length}
                   </small>
@@ -423,7 +465,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                     </label>
                     <button
                       type="button"
-                      aria-label={'إزالة الخطوة ' + s.text}
+                      aria-label={trUI('إزالة الخطوة ') + s.text}
                       onClick={() =>
                         set(
                           'steps',
@@ -438,8 +480,8 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                 {steps.length < 40 && (
                   <div className="k-add-step">
                     <input
-                      aria-label="خطوة جديدة"
-                      placeholder="أضف خطوة صغيرة…"
+                      aria-label={trUI("خطوة جديدة")}
+                      placeholder={trUI("أضف خطوة صغيرة…")}
                       maxLength={220}
                       value={step}
                       onChange={(e) => writeStep(e.target.value)}
@@ -450,7 +492,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                         }
                       }}
                     />
-                    <button type="button" aria-label="إضافة خطوة" onClick={addStep}>
+                    <button type="button" aria-label={trUI("إضافة خطوة")} onClick={addStep}>
                       <Plus size={17} />
                     </button>
                   </div>
@@ -461,9 +503,9 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
           <fieldset disabled={busy} hidden={discussion}>
             <div className="wide k-uploads">
               <h3>
-                <Paperclip size={15} /> المرفقات <small>للمسؤول والمدير فقط</small>
+                <Paperclip size={15} /> {trUI("المرفقات")} <small>{trUI("للمسؤول والمدير فقط")}</small>
               </h3>
-              {checking && <p>جارٍ تحميل الملفات…</p>}
+              {checking && <p>{trUI("جارٍ تحميل الملفات…")}</p>}
               {fileError && (
                 <button type="button" className="late" onClick={() => refetch((n) => n + 1)}>
                   {fileError}
@@ -476,7 +518,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                     <button
                       type="button"
                       disabled={del}
-                      onClick={() => void fetchAttachment(f, tour).catch((e) => toast.error(e.message))}
+                      onClick={() => void fetchAttachment(f, tour).catch((e) => toast.error(trUI(e.message)))}
                     >
                       <FileDown size={16} />
                       <bdi>{f.name}</bdi>
@@ -485,10 +527,10 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                     <button
                       type="button"
                       disabled={locked}
-                      aria-label={(del ? 'استعادة ' : 'إزالة ') + f.name}
+                      aria-label={(del ? trUI('استعادة ') : trUI('إزالة ')) + f.name}
                       onClick={() => removeFiles(del ? removed.filter((x) => x !== f) : [...removed, f])}
                     >
-                      {del ? 'تراجع عن الإزالة' : <Trash2 size={15} />}
+                      {del ? trUI('تراجع عن الإزالة') : <Trash2 size={15} />}
                     </button>
                   </div>
                 );
@@ -502,7 +544,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                   </span>
                   <button
                     type="button"
-                    aria-label={'إزالة ' + f.name}
+                    aria-label={trUI('إزالة ') + f.name}
                     onClick={() => addFiles(added.filter((_, j) => j !== i))}
                   >
                     <X size={16} />
@@ -513,7 +555,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                 ref={picker}
                 disabled={locked}
                 type="file"
-                aria-label="اختيار المرفقات"
+                aria-label={trUI("اختيار المرفقات")}
                 hidden
                 multiple
                 accept={accepted}
@@ -533,15 +575,15 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                     if (!busy) onChoose(Array.from(e.dataTransfer.files));
                   }}
                 >
-                  <Upload size={17} /> أضف ملفات أو اسحبها هنا{' '}
-                  <small>صور، PDF، Office، TXT أو ZIP · حتى ١٠ م.ب للملف</small>
+                  <Upload size={17} /> {trUI("أضف ملفات أو اسحبها هنا")}{' '}
+                  <small>{trUI("صور، PDF، Office، TXT أو ZIP · حتى ١٠ م.ب للملف")}</small>
                 </button>
               )}
-              {!!removed.length && <p className="late">هيتم حذف الملفات المحددة عند الحفظ.</p>}
+              {!!removed.length && <p className="late">{trUI("هيتم حذف الملفات المحددة عند الحفظ.")}</p>}
             </div>
             {error && (
               <p className="form-error" role="alert">
-                {error}
+                {trUI(error)}
               </p>
             )}
             <div className="form-actions">
@@ -552,29 +594,29 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                   type="button"
                   onClick={() => set('status', 'قيد المراجعة')}
                 >
-                  تسليم للمراجعة
+                  {trUI("تسليم للمراجعة")}
                 </button>
               )}
               {!locked && (
                 <button type="submit" className="primary" disabled={busy}>
                   {assign ? <Send size={16} /> : <Check size={16} />}
                   {busy
-                    ? 'جارٍ الحفظ…'
+                    ? trUI('جارٍ الحفظ…')
                     : draft.status === 'قيد المراجعة' && row?.data.status !== draft.status
-                      ? 'حفظ وإرسال للمراجعة'
+                      ? trUI('حفظ وإرسال للمراجعة')
                       : review
-                        ? 'حفظ طلب التعديل'
+                        ? trUI('حفظ طلب التعديل')
                         : draft.status === 'مكتملة' && restricted && admin
-                          ? 'حفظ واعتماد'
+                          ? trUI('حفظ واعتماد')
                           : assign
-                            ? 'حفظ وإسناد المهمة'
+                            ? trUI('حفظ وإسناد المهمة')
                             : row
-                              ? 'حفظ التعديلات'
-                              : 'إضافة المهمة'}
+                              ? trUI('حفظ التعديلات')
+                              : trUI('إضافة المهمة')}
                 </button>
               )}
               <button type="button" className="secondary" onClick={close}>
-                {locked ? 'إغلاق' : 'إلغاء'}
+                {locked ? trUI('إغلاق') : trUI('إلغاء')}
               </button>
             </div>
           </fieldset>

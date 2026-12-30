@@ -1,4 +1,5 @@
 'use client';
+import { t as trUI, direction as flowDir } from '@/lib/locale';
 import { Remove } from './recycle';
 import { asset } from '@/lib/supabase';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -34,33 +35,33 @@ export function DocumentPreview({
   const paid = payments.reduce((n, r) => n + r.data.amount, 0);
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="document-dialog" dir="rtl">
+      <DialogContent className="document-dialog" dir={flowDir()}>
         <div className="document-toolbar">
           <div>
             <DialogTitle>{d.title}</DialogTitle>
             <DialogDescription>
-              {d.status === 'صادر' ? 'نسخة ثابتة محفوظة وقت الإصدار' : 'مسودة قابلة للتعديل'}
+              {d.status === 'صادر' ? trUI('نسخة ثابتة محفوظة وقت الإصدار') : trUI('مسودة قابلة للتعديل')}
             </DialogDescription>
           </div>
           <div className="inline-actions">
             <Remove row={row} icon />
             <button className="primary" onClick={() => window.print()}>
-              <Printer size={16} /> طباعة / PDF
+              <Printer size={16} /> {trUI("طباعة / PDF")}
             </button>
             {d.status === 'مسودة' && onEdit && (
               <button className="secondary" onClick={onEdit}>
-                <Pencil size={16} /> تعديل
+                <Pencil size={16} /> {trUI("تعديل")}
               </button>
             )}
             {onPay && (
               <button className="secondary" onClick={onPay}>
-                <Wallet size={16} /> دفعة
+                <Wallet size={16} /> {trUI("دفعة")}
               </button>
             )}
           </div>
         </div>
         <div id="print-document" className="document-paper">
-          {demo && <div className="sample-document">نموذج تجريبي · غير صالح للاستخدام</div>}
+          {demo && <div className="sample-document">{trUI("نموذج تجريبي · غير صالح للاستخدام")}</div>}
           <header className="doc-head">
             <img src={asset('kira-logo.webp')} alt="Kira Studio" />
             <div>
@@ -76,30 +77,30 @@ export function DocumentPreview({
                   )[d.docKind]
                 }
               </span>
-              <b dir="ltr">{d.number || 'DRAFT / مسودة'}</b>
+              <b dir="ltr">{d.number || trUI('DRAFT / مسودة')}</b>
             </div>
           </header>
           <div className="doc-body">
             <div className="doc-heading">
               <span className="eyebrow">KIRA STUDIO / DOCUMENTS</span>
-              <h1>{docKinds[d.docKind as keyof typeof docKinds]}</h1>
+              <h1>{trUI(docKinds[d.docKind as keyof typeof docKinds])}</h1>
               <h2>{d.title}</h2>
               <p>
-                تاريخ الإصدار: {d.date || '—'}
+                {trUI("تاريخ الإصدار:")} {d.date || '—'}
                 {d.due && ` · ${d.docKind === 'quote' ? 'صالح حتى' : 'الاستحقاق / النهاية'}: ${d.due}`}
               </p>
             </div>
             <div className="doc-parties">
               <section>
-                <small>مقدم الخدمة</small>
+                <small>{trUI("مقدم الخدمة")}</small>
                 <h3>{s.name}</h3>
                 <p>{s.address}</p>
                 <p>{s.email}</p>
                 <p dir="ltr">{s.phone}</p>
-                {s.taxId && <p>الرقم الضريبي: {s.taxId}</p>}
+                {s.taxId && <p>{trUI("الرقم الضريبي:")} {s.taxId}</p>}
               </section>
               <section>
-                <small>مقدم إلى</small>
+                <small>{trUI("مقدم إلى")}</small>
                 <h3>{c.name || '—'}</h3>
                 <p>{c.contact}</p>
                 <p>{c.email}</p>
@@ -108,17 +109,17 @@ export function DocumentPreview({
             </div>
             {d.scope && (
               <section className="doc-section">
-                <h3>{d.docKind === 'proposal' ? 'الاحتياج والمنهج والجدول الزمني' : 'نطاق العمل'}</h3>
+                <h3>{d.docKind === 'proposal' ? trUI('الاحتياج والمنهج والجدول الزمني') : trUI('نطاق العمل')}</h3>
                 <p className="pre-line">{d.scope}</p>
               </section>
             )}
             <table className="doc-table">
               <thead>
                 <tr>
-                  <th>الخدمة / المخرجات</th>
-                  <th>الكمية</th>
-                  <th>سعر الوحدة</th>
-                  <th>القيمة</th>
+                  <th>{trUI("الخدمة / المخرجات")}</th>
+                  <th>{trUI("الكمية")}</th>
+                  <th>{trUI("سعر الوحدة")}</th>
+                  <th>{trUI("القيمة")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -137,55 +138,55 @@ export function DocumentPreview({
             </table>
             <div className="doc-totals">
               <div>
-                <span>الإجمالي قبل الخصم</span>
+                <span>{trUI("الإجمالي قبل الخصم")}</span>
                 <b>{money(t.subtotal, d.currency)}</b>
               </div>
               {d.discount > 0 && (
                 <div>
-                  <span>الخصم</span>
+                  <span>{trUI("الخصم")}</span>
                   <b>{money(d.discount, d.currency)}</b>
                 </div>
               )}
               <div>
-                <span>الضريبة ({d.taxRate}%)</span>
+                <span>{trUI("الضريبة (")}{d.taxRate}%)</span>
                 <b>{money(t.tax, d.currency)}</b>
               </div>
               <div className="final-total">
-                <span>الإجمالي</span>
+                <span>{trUI("الإجمالي")}</span>
                 <b>{money(t.total, d.currency)}</b>
               </div>
             </div>
             {(s.bank || s.iban) && (
               <section className="doc-section">
-                <h3>بيانات السداد</h3>
+                <h3>{trUI("بيانات السداد")}</h3>
                 <p>{s.bank}</p>
                 <p dir="ltr">{s.iban}</p>
               </section>
             )}
             {d.terms && (
               <section className="doc-section">
-                <h3>الشروط والأحكام</h3>
+                <h3>{trUI("الشروط والأحكام")}</h3>
                 <p className="pre-line">{d.terms}</p>
               </section>
             )}
             {d.docKind === 'invoice' && (
               <p className="doc-note">
-                هذه الفاتورة لا تُعد إيصالًا بالسداد. تُسجّل الدفعات وإيصالاتها في سجل مستقل.
+                {trUI("هذه الفاتورة لا تُعد إيصالًا بالسداد. تُسجّل الدفعات وإيصالاتها في سجل مستقل.")}
               </p>
             )}
             {d.docKind === 'contract' && (
               <div className="signatures">
                 <div>
-                  <b>عن {s.name}</b>
-                  <p>الاسم: ................................</p>
-                  <p>التوقيع: ..............................</p>
-                  <p>التاريخ: ...............................</p>
+                  <b>{trUI("عن")} {s.name}</b>
+                  <p>{trUI("الاسم: ................................")}</p>
+                  <p>{trUI("التوقيع: ..............................")}</p>
+                  <p>{trUI("التاريخ: ...............................")}</p>
                 </div>
                 <div>
-                  <b>عن {c.name}</b>
-                  <p>الاسم: ................................</p>
-                  <p>التوقيع: ..............................</p>
-                  <p>التاريخ: ...............................</p>
+                  <b>{trUI("عن")} {c.name}</b>
+                  <p>{trUI("الاسم: ................................")}</p>
+                  <p>{trUI("التوقيع: ..............................")}</p>
+                  <p>{trUI("التاريخ: ...............................")}</p>
                 </div>
               </div>
             )}
@@ -197,9 +198,9 @@ export function DocumentPreview({
         </div>
         {d.docKind === 'invoice' && (
           <div className="payment-summary">
-            <strong>سجل التحصيل الحالي</strong>
+            <strong>{trUI("سجل التحصيل الحالي")}</strong>
             <span>
-              المدفوع: {money(paid, d.currency)} · المتبقي:{' '}
+              {trUI("المدفوع:")} {money(paid, d.currency)} {trUI("· المتبقي:")}{' '}
               {money(Math.max(0, t.total - paid), d.currency)}
             </span>
             {payments.map((p) => (
@@ -212,7 +213,7 @@ export function DocumentPreview({
         )}
         {onCopy && (
           <div className="document-convert">
-            <span>إنشاء نسخة مرتبطة:</span>
+            <span>{trUI("إنشاء نسخة مرتبطة:")}</span>
             {Object.entries(docKinds)
               .filter(([key]) => allowInvoice || key !== 'invoice')
               .map(([kind, label]) => (
@@ -222,7 +223,7 @@ export function DocumentPreview({
                   onClick={() => onCopy(kind as keyof typeof docKinds)}
                 >
                   <Copy size={14} />
-                  {label}
+                  {trUI(label)}
                 </button>
               ))}
           </div>

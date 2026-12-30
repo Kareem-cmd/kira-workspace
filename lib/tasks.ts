@@ -20,13 +20,13 @@ export const availableStates = (admin: boolean, required: boolean, status: strin
     (s) => admin || s === status || (s !== 'مطلوب تعديل' && (!required || s !== 'مكتملة')),
   );
 export const canManageTask = (me: Member, r: Row) => me.role === 'admin' || me.email === r.owner;
-export const cairoTime = () =>
-  new Intl.DateTimeFormat('en-GB', {
+const clockInCairo = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Cairo',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).format(new Date());
+  });
+export const cairoTime = () => clockInCairo.format(new Date());
 export const overdue = (r: Row, today: string, time = cairoTime()) =>
   r.data.status !== 'مكتملة' &&
   !!r.data.due &&

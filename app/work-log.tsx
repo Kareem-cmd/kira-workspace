@@ -1,3 +1,4 @@
+import { t as trUI, direction as flowDir } from '@/lib/locale';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlarmClock,
@@ -105,12 +106,12 @@ export function WorkLog({
   const list =
     thread?.events.filter((e) => (tab === 0 ? e.kind === 'comment' : e.kind !== 'comment')) || [];
   return (
-    <section className="op-thread" aria-label="تنفيذ المهمة">
+    <section className="op-thread" aria-label={trUI("تنفيذ المهمة")}>
       <div className="op-clock">
         <div>
           <Timer size={17} />
           <strong>
-            {row.started ? 'المؤقت يعمل' : me.role === 'admin' ? 'إجمالي وقت الفريق' : 'وقت العمل'}
+            {row.started ? trUI('المؤقت يعمل') : me.role === 'admin' ? trUI('إجمالي وقت الفريق') : trUI('وقت العمل')}
           </strong>
           <TimeLabel row={row} />
         </div>
@@ -124,7 +125,7 @@ export function WorkLog({
           onClick={() => void refresh(row.started ? 'stop' : 'start')}
         >
           {row.started ? <Square size={13} /> : <Play size={13} />}
-          {row.started ? 'إيقاف' : 'بدء المؤقت'}
+          {row.started ? trUI('إيقاف') : trUI('بدء المؤقت')}
         </button>
       </div>
       <div className="op-nav">
@@ -140,14 +141,14 @@ export function WorkLog({
       </div>
       {error && (
         <p role="alert" className="late">
-          {error}
+          {trUI(error)}
         </p>
       )}
       {tab === 0 && (
         <div className="op-compose">
           <textarea
-            aria-label="تعليق على المهمة"
-            placeholder="اكتب تحديث أو اطلب مراجعة…"
+            aria-label={trUI("تعليق على المهمة")}
+            placeholder={trUI("اكتب تحديث أو اطلب مراجعة…")}
             maxLength={3000}
             rows={2}
             value={draft}
@@ -180,13 +181,13 @@ export function WorkLog({
               onClick={() => void refresh('comment')}
             >
               <Send size={14} />
-              تعليق
+              {trUI("تعليق")}
             </button>
           </div>
-          <small>يظهر للمسؤول والمديرين فقط. اختار اسم علشان توصله إشارة.</small>
+          <small>{trUI("يظهر للمسؤول والمديرين فقط. اختار اسم علشان توصله إشارة.")}</small>
         </div>
       )}
-      {!thread && !error && <p>جارٍ التحميل…</p>}
+      {!thread && !error && <p>{trUI("جارٍ التحميل…")}</p>}
       {thread && (
         <div className="op-log">
           {tab === 2
@@ -194,7 +195,7 @@ export function WorkLog({
                 <div key={i}>
                   <b>{name(s.person)}</b>
                   <small>{localDate(s.start)}</small>
-                  <bdi>{s.stop ? duration(elapsed(s.start, s.stop)) : 'يعمل الآن'}</bdi>
+                  <bdi>{s.stop ? duration(elapsed(s.start, s.stop)) : trUI('يعمل الآن')}</bdi>
                 </div>
               ))
             : list.map((e) => (
@@ -251,8 +252,8 @@ export function Inbox({
     <>
       <button
         className="round alert"
-        title="الإشعارات والمواعيد"
-        aria-label="مركز الإشعارات"
+        title={trUI("الإشعارات والمواعيد")}
+        aria-label={trUI("مركز الإشعارات")}
         onClick={() => {
           pick(count || !reminders.length ? 0 : 1);
           show(true);
@@ -262,23 +263,23 @@ export function Inbox({
         {!!(count || reminders.length) && <small>{count || reminders.length}</small>}
       </button>
       <Sheet open={shown} onOpenChange={show}>
-        <SheetContent side="left" className="op-inbox" dir="rtl">
+        <SheetContent side="left" className="op-inbox" dir={flowDir()}>
           <SheetHeader>
-            <SheetTitle>مركز الإشعارات</SheetTitle>
-            <SheetDescription>آخر التحديثات والمواعيد المستحقة</SheetDescription>
+            <SheetTitle>{trUI("مركز الإشعارات")}</SheetTitle>
+            <SheetDescription>{trUI("آخر التحديثات والمواعيد المستحقة")}</SheetDescription>
           </SheetHeader>
           <div className="op-nav">
             <button aria-pressed={!tab} onClick={() => pick(0)}>
-              الوارد · {count}
+              {trUI("الوارد ·")} {count}
             </button>
             <button aria-pressed={!!tab} onClick={() => pick(1)}>
-              المواعيد · {reminders.length}
+              {trUI("المواعيد ·")} {reminders.length}
             </button>
           </div>
           {!tab && count > 0 && (
             <button className="op-read" onClick={() => void read()}>
               <CheckCheck size={16} />
-              تعليم الكل كمقروء
+              {trUI("تعليم الكل كمقروء")}
             </button>
           )}
           <div className="op-feed">
@@ -295,7 +296,7 @@ export function Inbox({
                       else if (n.meeting) meeting(n.meeting);
                     }}
                   >
-                    <span>{n.body}</span>
+                    <span>{trUI(n.body)}</span>
                     <b>{n.title}</b>
                     <small>{localDate(n.at)}</small>
                     {(n.task || n.meeting || n.lead) && <ArrowUpLeft size={16} />}
@@ -318,7 +319,7 @@ export function Inbox({
                 ))}
             {!(tab ? reminders.length : inbox.length) && (
               <p className="op-empty">
-                {tab ? 'مفيش مواعيد مستحقة.' : 'إشعارات الإسناد والتعليقات والمراجعات هتظهر هنا.'}
+                {tab ? trUI('مفيش مواعيد مستحقة.') : trUI('إشعارات الإسناد والتعليقات والمراجعات هتظهر هنا.')}
               </p>
             )}
           </div>
@@ -340,7 +341,7 @@ export function Copies({ data, act }: { data: Extras; act: Act }) {
         a.download = 'kira-private-' + day + '.json';
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      } else toast.success('تمت استعادة المهمة');
+      } else toast.success(trUI('تمت استعادة المهمة'));
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -351,11 +352,10 @@ export function Copies({ data, act }: { data: Extras; act: Act }) {
     <section className="panel op-copies">
       <h2>
         <DatabaseBackup size={20} />
-        نسخ البيانات اليومية
+        {trUI("نسخ البيانات اليومية")}
       </h2>
       <p>
-        آخر ٧ نسخ داخل نفس المشروع. تشمل السجلات والمالية وسجل العمل ومسارات المرفقات. الملفات نفسها
-        وحسابات الدخول غير مشمولة. احفظ النسخة المنزّلة في مكان آمن.
+        {trUI("آخر ٧ نسخ داخل نفس المشروع. تشمل السجلات والمالية وسجل العمل ومسارات المرفقات. الملفات نفسها وحسابات الدخول غير مشمولة. احفظ النسخة المنزّلة في مكان آمن.")}
       </p>
       {data.copies?.map((c) => (
         <div key={c.day}>
@@ -363,13 +363,13 @@ export function Copies({ data, act }: { data: Extras; act: Act }) {
           <small dir="ltr">{Math.ceil(c.bytes / 1024)} KB</small>
           <button className="secondary" disabled={busy} onClick={() => void run('backup', c.day)}>
             <Download size={15} />
-            تنزيل
+            {trUI("تنزيل")}
           </button>
         </div>
       ))}
       {!!data.archived?.length && (
         <>
-          <h2>أرشيف الاختبارات</h2>
+          <h2>{trUI("أرشيف الاختبارات")}</h2>
           {data.archived.map((t) => (
             <div key={t.id}>
               <b>{t.title}</b>
@@ -379,7 +379,7 @@ export function Copies({ data, act }: { data: Extras; act: Act }) {
                 onClick={() => void run('restoreTask', undefined, t.id)}
               >
                 <RotateCcw size={14} />
-                استعادة
+                {trUI("استعادة")}
               </button>
             </div>
           ))}

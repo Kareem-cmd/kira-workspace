@@ -1,3 +1,5 @@
+import {Avatar} from './profile';
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import { useState, useId, useRef, useLayoutEffect, type CSSProperties } from 'react';
 import {
   Trophy,
@@ -128,7 +130,7 @@ function Settings({
     for (const g of Object.values(next.goals)) {
       g.team = g.team.trim().replace(/\s+/g, ' ');
       if (!g.team) {
-        fail('اكتب اسم الفريق لكل عضو.');
+        fail(trUI('اكتب اسم الفريق لكل عضو.'));
         return;
       }
     }
@@ -137,7 +139,7 @@ function Settings({
       snapshot?.id !== studio?.id ||
       members.some((m) => m.active && !next.goals[memberKey(m)])
     ) {
-      fail('الإعدادات اتغيّرت. اقفل النافذة وافتحها تاني قبل الحفظ.');
+      fail(trUI('الإعدادات اتغيّرت. اقفل النافذة وافتحها تاني قبل الحفظ.'));
       return;
     }
     wait(true);
@@ -164,16 +166,16 @@ function Settings({
         if (!v && !busy) close();
       }}
     >
-      <DialogContent className="race-dialog" dir="rtl">
-        <DialogTitle>الأهداف والفرق</DialogTitle>
+      <DialogContent className="race-dialog" dir={flowDir()}>
+        <DialogTitle>{trUI("الأهداف والفرق")}</DialogTitle>
         <DialogDescription>
-          اكتب نفس اسم الفريق لكل أعضائه. هدف الفريق هو مجموع أهداف أعضائه النشطين.
+          {trUI("اكتب نفس اسم الفريق لكل أعضائه. هدف الفريق هو مجموع أهداف أعضائه النشطين.")}
         </DialogDescription>
         <form onSubmit={submit}>
           <div className="weights">
             {(['task', 'deal'] as const).map((k) => (
               <label key={k}>
-                {k === 'task' ? 'نقاط المهمة المكتملة' : 'نقاط الصفقة المكتسبة'}
+                {k === 'task' ? trUI('نقاط المهمة المكتملة') : trUI('نقاط الصفقة المكتسبة')}
                 <input
                   type="number"
                   required
@@ -187,9 +189,9 @@ function Settings({
             ))}
           </div>
           <div className="goals-grid goals-caption">
-            <span>العضو</span>
-            <span>الفريق</span>
-            <span>هدف الشهر</span>
+            <span>{trUI("العضو")}</span>
+            <span>{trUI("الفريق")}</span>
+            <span>{trUI("هدف الشهر")}</span>
           </div>
           <datalist id="kira-squads">
             {[...new Set(Object.values(draft.goals).map((g) => g.team))].map((n) => (
@@ -206,18 +208,18 @@ function Settings({
                 <div className="goals-grid" key={id}>
                   <span>
                     <b>{m.name}</b>
-                    <small>{roles[m.role]}</small>
+                    <small>{trUI(roles[m.role])}</small>
                   </span>
                   <input
                     list="kira-squads"
                     required
                     maxLength={32}
-                    aria-label={'فريق ' + m.name}
+                    aria-label={trUI('فريق ') + m.name}
                     value={g.team}
                     onChange={(e) => edit(id, { team: e.target.value })}
                   />
                   <input
-                    aria-label={'هدف ' + m.name}
+                    aria-label={trUI('هدف ') + m.name}
                     required
                     type="number"
                     min={1}
@@ -230,20 +232,19 @@ function Settings({
               );
             })}
           <p className="fine">
-            {tour ? 'تعديلات الجولة مؤقتة. ' : ''}تعديل النقاط يعيد حساب الشهر الحالي. الأهداف تتكرر
-            شهريًا لحد ما تغيّرها.
+            {tour ? trUI('تعديلات الجولة مؤقتة. ') : ''}{trUI("تعديل النقاط يعيد حساب الشهر الحالي. الأهداف تتكرر شهريًا لحد ما تغيّرها.")}
           </p>
           {error && (
             <p role="alert" className="form-error">
-              {error}
+              {trUI(error)}
             </p>
           )}
           <div className="race-actions">
             <button disabled={busy} className="primary">
-              {busy ? 'جاري الحفظ…' : 'حفظ الأهداف'}
+              {busy ? trUI('جاري الحفظ…') : trUI('حفظ الأهداف')}
             </button>
             <button disabled={busy} type="button" className="secondary" onClick={close}>
-              إلغاء
+              {trUI("إلغاء")}
             </button>
           </div>
         </form>
@@ -263,7 +264,7 @@ export function League(props: Props) {
   const tie = leader && list.filter((x) => x.rank === 1).length > 1;
   const own = (p: Result) => (teams ? p.id === teamKey(mine?.team || '') : p.id === mine?.id);
   const self = list.find(own);
-  const caption = new Date(month + '-12T12:00:00Z').toLocaleDateString('ar-EG', {
+  const caption = new Date(month + '-12T12:00:00Z').toLocaleDateString(uiLocale(), {
     timeZone: 'Africa/Cairo',
     month: 'long',
     year: 'numeric',
@@ -304,14 +305,14 @@ export function League(props: Props) {
       : 0;
   const title = leader?.points ? (tie ? 'تعادل في الصدارة' : leader.name) : 'الصدارة مستنيّة أول نقطة';
   return (
-    <section className="league panel" aria-label="لوحة المنافسة">
+    <section className="league panel" aria-label={trUI("لوحة المنافسة")}>
       <div className="league-head">
         <h2>
           <Trophy size={19} />
-          لوحة المنافسة
+          {trUI("لوحة المنافسة")}
         </h2>
-        <span>{caption}</span>
-        <div className="segment" role="group" aria-label="نوع المنافسة">
+        <span>{trUI(caption)}</span>
+        <div className="segment" role="group" aria-label={trUI("نوع المنافسة")}>
           <button
             aria-pressed={!teams}
             onClick={() => {
@@ -319,7 +320,7 @@ export function League(props: Props) {
               select('');
             }}
           >
-            الأفراد
+            {trUI("الأفراد")}
           </button>
           <button
             aria-pressed={teams}
@@ -328,14 +329,14 @@ export function League(props: Props) {
               select('');
             }}
           >
-            الفرق
+            {trUI("الفرق")}
           </button>
         </div>
         {me.role === 'admin' && (
           <button
             className="round"
-            aria-label="تعديل الأهداف والفرق"
-            title="تعديل الأهداف والفرق"
+            aria-label={trUI("تعديل الأهداف والفرق")}
+            title={trUI("تعديل الأهداف والفرق")}
             onClick={() => setEdit(true)}
           >
             <SlidersHorizontal size={17} />
@@ -348,23 +349,23 @@ export function League(props: Props) {
           <Cup />
           <small>
             <Crown size={14} />
-            {teams ? 'الفريق المتصدّر' : 'صدارة الشهر'}
+            {teams ? trUI('الفريق المتصدّر') : trUI('صدارة الشهر')}
           </small>
           <strong title={title}>{title}</strong>
           {leader?.points > 0 ? (
             <div className="prize-number">
               <Count value={teams ? leader.percent : leader.points} />
-              {teams ? '٪ من الهدف' : ' نقطة'}
+              {teams ? trUI('٪ من الهدف') : trUI(' نقطة')}
             </div>
           ) : (
-            <div className="prize-number">ابدأ بمهمة واحدة</div>
+            <div className="prize-number">{trUI("ابدأ بمهمة واحدة")}</div>
           )}
           {self && (
             <button onClick={() => select(self.id)} className="my-pace">
               <Target size={15} />
               {progress
-                ? (teams ? 'لفريقك' : 'فاضلك') + ' ' + progress + ' نقطة على الهدف'
-                : 'الهدف اتحقّق!'}
+                ? (teams ? trUI('لفريقك') : trUI('فاضلك')) + ' ' + progress + trUI(' نقطة على الهدف')
+                : trUI('الهدف اتحقّق!')}
               <ChevronLeft size={14} />
             </button>
           )}
@@ -380,19 +381,19 @@ export function League(props: Props) {
                 data-runner={(teams ? 't' : 'p') + p.id}
                 onClick={() => select(p.id)}
                 style={{ '--i': Math.min(i, 7) } as CSSProperties}
-                aria-label={p.name + '، ' + p.points + ' من ' + p.target + ' نقطة، ' + p.percent + '٪'}
+                aria-label={p.name + trUI('، ') + p.points + trUI(' من ') + p.target + trUI(' نقطة، ') + p.percent + trUI('٪')}
               >
                 <span className={'place top' + (p.points ? p.rank : 0)}>{p.points ? p.rank : '–'}</span>
                 <span className="medallion" data-paint={p.id.charCodeAt(p.id.length - 1) % 4}>
-                  {teams ? <Users size={17} /> : p.name[0]}
+                  {teams ? <Users size={17} /> : m?<Avatar email={m.email} name={p.name} size={32}/>:p.name[0]}
                   {m && online?.includes(m.email) && <i />}
                 </span>
                 <span className="lane">
                   <span>
                     <b>{p.name}</b>
-                    {own(p) && <em>{teams ? 'فريقك' : 'أنت'}</em>}
+                    {own(p) && <em>{teams ? trUI('فريقك') : trUI('أنت')}</em>}
                     {finished && <Star size={14} />}
-                    <small>{p.percent}٪</small>
+                    <small>{p.percent}{trUI("٪")}</small>
                   </span>
                   <i>
                     <span style={{ width: Math.min(100, p.percent) + '%' }} />
@@ -402,29 +403,29 @@ export function League(props: Props) {
                   <strong>
                     <Count value={p.points} />
                   </strong>
-                  <small>من {p.target}</small>
+                  <small>{trUI("من")} {p.target}</small>
                 </span>
               </button>
             );
           })}
           {list.length > 4 && (
             <button className="race-more" onClick={() => showAll(!all)}>
-              {all ? 'عرض أقل' : 'عرض الترتيب بالكامل'}
+              {all ? trUI('عرض أقل') : trUI('عرض الترتيب بالكامل')}
               <ChevronDown size={15} />
             </button>
           )}
           <div className="race-key">
             <span>
               <CheckCheck size={15} />
-              المهمة +{rules.task}
+              {trUI("المهمة +")}{rules.task}
             </span>
             <span>
               <Handshake size={15} />
-              الصفقة +{rules.deal}
+              {trUI("الصفقة +")}{rules.deal}
             </span>
             <span>
               <Flag size={13} />
-              {teams ? 'حسب نسبة الهدف' : 'حسب النقاط'}
+              {teams ? trUI('حسب نسبة الهدف') : trUI('حسب النقاط')}
             </span>
           </div>
         </div>
@@ -432,15 +433,15 @@ export function League(props: Props) {
       {nextRival && (
         <p className="race-gap">
           <Zap size={15} />
-          {teams ? 'فريقك يقدر يتخطّى' : 'تقدر تتخطّى'} {nextRival.name}{' '}
-          {gap === 0 ? 'مع أول إنجاز جاي.' : 'لو زوّدت رصيدك بأكتر من ' + gap + ' نقطة.'}
+          {teams ? trUI('فريقك يقدر يتخطّى') : trUI('تقدر تتخطّى')} {nextRival.name}{' '}
+          {gap === 0 ? trUI('مع أول إنجاز جاي.') : trUI('لو زوّدت رصيدك بأكتر من ') + gap + trUI(' نقطة.')}
         </p>
       )}
       {!props.tour && (
-        <p className="race-foot">ترتيب موحّد لكل الفريق · إجماليات الشهر بتوقيت القاهرة</p>
+        <p className="race-foot">{trUI("ترتيب موحّد لكل الفريق · إجماليات الشهر بتوقيت القاهرة")}</p>
       )}
       {teams && list.length < 2 && (
-        <p className="race-foot">للمنافسة بين فريقين، يقدر المدير يوزّع الأعضاء من إعدادات الأهداف.</p>
+        <p className="race-foot">{trUI("للمنافسة بين فريقين، يقدر المدير يوزّع الأعضاء من إعدادات الأهداف.")}</p>
       )}
       {editing && me.role === 'admin' && <Settings {...props} close={() => setEdit(false)} />}
       {picked && (
@@ -450,39 +451,39 @@ export function League(props: Props) {
             if (!v) select('');
           }}
         >
-          <DialogContent dir="rtl" className="race-dialog score-detail">
+          <DialogContent dir={flowDir()} className="race-dialog score-detail">
             <DialogTitle>
               <Medal size={20} />
               {picked.name}
             </DialogTitle>
             <DialogDescription>
-              {caption} ·{' '}
+              {trUI(caption)} ·{' '}
               {teams
                 ? picked.count === 1
-                  ? 'عضو واحد'
+                  ? trUI('عضو واحد')
                   : picked.count === 2
-                    ? 'عضوين'
-                    : picked.count + ' أعضاء'
+                    ? trUI('عضوين')
+                    : picked.count + trUI(' أعضاء')
                 : picked.team}{' '}
-              · {picked.points ? 'المركز ' + picked.rank : 'لسّه مفيش نقاط'}
+              · {picked.points ? trUI('المركز ') + picked.rank : trUI('لسّه مفيش نقاط')}
             </DialogDescription>
             <div className="score-total">
               <Zap size={23} />
               <strong>
                 <Count value={picked.points} />
               </strong>
-              من {picked.target} نقطة <b>{picked.percent}٪</b>
+              {trUI("من")} {picked.target} {trUI("نقطة")} <b>{picked.percent}{trUI("٪")}</b>
             </div>
             <div className="breakdown">
               <CheckCheck size={19} />
-              مهام مكتملة{' '}
+              {trUI("مهام مكتملة")}{' '}
               <b dir="ltr">
                 {picked.tasks} × {rules.task} = {picked.tasks * rules.task}
               </b>
             </div>
             <div className="breakdown">
               <Handshake size={19} />
-              صفقات مكتسبة{' '}
+              {trUI("صفقات مكتسبة")}{' '}
               <b dir="ltr">
                 {picked.deals} × {rules.deal} = {picked.deals * rules.deal}
               </b>
@@ -493,16 +494,14 @@ export function League(props: Props) {
                 .map((p) => (
                   <div className="breakdown" key={p.id}>
                     {p.name}
-                    <b>{p.points} نقطة</b>
+                    <b>{p.points} {trUI("نقطة")}</b>
                   </div>
                 ))}
             <p className="fine">
-              النقاط بتتحسب مرة واحدة للمسؤول عن كل سجل بالشهر بتوقيت القاهرة. فتح المهمة تاني أو خروج
-              الصفقة من «مكتسبة» بيخصم نقاطها. للمهام القديمة بنستخدم آخر تعديل لو تاريخ الإنجاز مش
-              موجود. الصفقات المستوردة من غير تاريخ إغلاق خارج الحساب.
+              {trUI("النقاط بتتحسب مرة واحدة للمسؤول عن كل سجل بالشهر بتوقيت القاهرة. فتح المهمة تاني أو خروج الصفقة من «مكتسبة» بيخصم نقاطها. للمهام القديمة بنستخدم آخر تعديل لو تاريخ الإنجاز مش موجود. الصفقات المستوردة من غير تاريخ إغلاق خارج الحساب.")}
             </p>
             <button className="secondary" onClick={() => select('')}>
-              رجوع للترتيب
+              {trUI("رجوع للترتيب")}
             </button>
           </DialogContent>
         </Dialog>

@@ -1,3 +1,4 @@
+import { t as trUI, locale as uiLocale } from '@/lib/locale';
 import { useState } from 'react';
 import { ArrowUpLeft } from 'lucide-react';
 import { focusPlan } from '@/lib/focus';
@@ -23,14 +24,14 @@ export function Focus({ rows, team, drill, all, person }: Props) {
   const heading = person ? 'إنجاز ' + person : team ? 'إنجاز الفريق' : 'إنجازي';
   const title = heading + ' · ' + (week ? 'الأسبوع' : 'اليوم') + ' والمتأخرات';
   return (
-    <section className="moment work-progress" aria-label={title}>
+    <section className="moment work-progress" aria-label={trUI(title)}>
       <Horizon />
       <div className="progress-heading">
-        <h2>{heading}</h2>
-        <div role="group" aria-label="فترة الهدف">
+        <h2>{trUI(heading)}</h2>
+        <div role="group" aria-label={trUI("فترة الهدف")}>
           {['اليوم', 'الأسبوع'].map((label, i) => (
             <button key={label} aria-pressed={week === !!i} onClick={() => setWeek(!!i)}>
-              {label}
+              {trUI(label)}
             </button>
           ))}
         </div>
@@ -38,25 +39,25 @@ export function Focus({ rows, team, drill, all, person }: Props) {
       <button
         className="progress-read"
         onClick={() => (plan.length ? drill(title, plan) : all())}
-        title={title}
+        title={trUI(title)}
       >
         {plan.length ? (
           <>
             <strong dir="ltr">
-              <Count value={pct} arabic />٪
+              <Count value={pct} arabic />{trUI("٪")}
             </strong>
             <span>
               {remaining
-                ? 'اكتمل ' +
-                  finished.toLocaleString('ar-EG') +
-                  ' من ' +
-                  plan.length.toLocaleString('ar-EG') +
-                  ' مهام'
-                : 'عاش، كل المهام خلصت!'}
+                ? trUI('اكتمل ') +
+                  finished.toLocaleString(uiLocale()) +
+                  trUI(' من ') +
+                  plan.length.toLocaleString(uiLocale()) +
+                  trUI(' مهام')
+                : trUI('عاش، كل المهام خلصت!')}
             </span>
           </>
         ) : (
-          <span>مفيش مهام مستحقة</span>
+          <span>{trUI("مفيش مهام مستحقة")}</span>
         )}
         <ArrowUpLeft size={16} />
       </button>

@@ -1,12 +1,23 @@
 # Kira Workspace
 
-Arabic, RTL studio CRM with a React frontend for GitHub Pages and shared PostgreSQL storage and authentication through Supabase.
+Bilingual studio CRM with Arabic (RTL) and English (LTR) interfaces, a React frontend and shared Supabase authentication and storage. The main studio website and the workspace subdomain have separate builds.
+
+## Reviewing this interface locally
+
+- Run `npm test` to exercise the in-memory PostgreSQL migrations, role isolation, client link permissions, dashboard metrics and scheduling. The tests use local fixtures.
+- Run `npm run preview:offline` for the three self-contained review files in `../Kira-Preview/`. Open `Kira.html` for the team experience, `Studio.html` for the workflow canvas or `Client.html` for a sample guest project. These demos cannot issue guest links, share live records or send invitations.
+- Use `?lang=en` or `?lang=ar` for language, with optional preview parameters `view=journey`, `view=reports`, `view=portal`, `theme=cloud` or `theme=graphite`. Interface text is translated independently of stored stage names and document values.
+- The live guest route uses the existing `kira_portal` function. The manager selects projects and issued documents. Anyone with a valid link can read its selected content until expiry or revocation. Share a project alone to omit document prices and terms.
+- Schedules create 2–12 separate open tasks. Each save can trigger an assignment notification. A partially completed series can continue from the first unconfirmed date while the editor remains open. Check the task list before starting another series after a connection error.
+- The primary build uses `VITE_BASE_PATH=/` for the workspace subdomain. The default build path is `/kira-workspace/` for GitHub Pages. Use only the matching build output for each destination. Keep review artifacts separate from hosted assets.
+- Kira Glass is the default for new browsers. Saved themes are respected. Use `?preview=1&view=builder&lang=ar` for a sandboxed workflow demo with no team session.
+- After the existing workspace migrations, apply `supabase/migrations/20261230194000_glass_workflows.sql` once on the verified Kira project for team profiles, server-side workflow constraints and dedicated position updates. Until then, profiles are read-only, workflow checks run in this interface only and card moves use the existing versioned task edit permissions. The client never retries a denied or uncertain write as a regular task edit. Reload open tabs after migrating.
 
 ## Team invitations
 
 Deploy `supabase/functions/kira-invite/index.ts` as `kira-invite` in the same project with JWT verification enabled. The function reads the caller's membership through the existing workspace RPC. Only an active administrator can invite another active member. The privileged Auth call uses the project's built-in server secrets. Keep all private keys out of Vite and GitHub Pages.
 
-Configure a verified SMTP sender in Supabase Authentication → Emails → SMTP Settings for delivery to external staff. Keep the project Site URL set to https://kareem-cmd.github.io/kira-workspace/ and retain the invitation confirmation link (`{{ .ConfirmationURL }}`) in the template. Check the provider and Supabase email limits before onboarding a large group. Sending is a separate step after saving. A failed or interrupted request leaves the membership in place and can be retried from the team list. Use a controlled recipient to test delivery, password creation and the assigned role before a rollout.
+Configure a verified SMTP sender in Supabase Authentication → Emails → SMTP Settings for delivery to external staff. Keep the project Site URL set to https://workspace.kira-studios.com/ with the GitHub Pages address as an allowed redirect and retain the invitation confirmation link (`{{ .ConfirmationURL }}`) in the template. Check the provider and Supabase email limits before onboarding a large group. Sending is a separate step after saving. A failed or interrupted request leaves the membership in place and can be retried from the team list. Use a controlled recipient to test delivery, password creation and the assigned role before a rollout.
 
 New active members get an invitation on save. A confirmed account can use its existing password. Send no automatic mail for edits, suspended members or the tour. The invitation callback recognizes a matching authenticated session before showing the password screen. Role and active status come from the database when the workspace opens.
 

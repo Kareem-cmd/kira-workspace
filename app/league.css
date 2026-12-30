@@ -1024,7 +1024,7 @@
 }
 .pace-link > svg + svg {
   position: absolute;
-  right: 10.5px;
+  inset-inline-start: 10.5px;
   transition: transform 0.22s;
 }
 .pace-link:hover > svg + svg {

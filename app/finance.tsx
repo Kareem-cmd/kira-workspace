@@ -1,3 +1,4 @@
+import { t as trUI, direction as flowDir } from '@/lib/locale';
 import { Remove } from './recycle';
 import { Sections } from './sections';
 import { Count, cue } from './effects';
@@ -116,7 +117,7 @@ export function Finance({
       cue('spark');
       const refreshed = await load();
       if (refreshed === false)
-        setError('تم الحفظ، لكن العرض لم يتحدّث بعد. حدّث المالية ولا تكرّر العملية.');
+        setError(trUI('تم الحفظ، لكن العرض لم يتحدّث بعد. حدّث المالية ولا تكرّر العملية.'));
       setEditing(undefined);
     } catch (e: any) {
       setFormError(problem(e.message));
@@ -133,7 +134,7 @@ export function Finance({
   );
   const input = (k: string, label: string, type = 'text', required = false) => (
     <label className="field">
-      <span>{label}</span>
+      <span>{trUI(label)}</span>
       <input
         required={required}
         type={type}
@@ -147,7 +148,7 @@ export function Finance({
   return (
     <>
       <Sections
-        label="أقسام المالية"
+        label={trUI("أقسام المالية")}
         value={section}
         onChange={setSection}
         items={['الملخّص', 'سجل الحركات', 'مستحقات العملاء']}
@@ -155,19 +156,19 @@ export function Finance({
       <div className="toolbar">
         <div className="toolbar-controls">
           <label>
-            الفترة{' '}
+            {trUI("الفترة")}{' '}
             <input
-              aria-label="شهر التقرير"
+              aria-label={trUI("شهر التقرير")}
               type="month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
             />
           </label>
           <button className="secondary" onClick={() => setMonth('')}>
-            كل الفترات
+            {trUI("كل الفترات")}
           </button>
           <select
-            aria-label="عملة التقرير"
+            aria-label={trUI("عملة التقرير")}
             value={currency}
             onChange={(e) => setCurrency(e.target.value)}
           >
@@ -176,20 +177,20 @@ export function Finance({
             ))}
           </select>
           <button className="secondary" onClick={load}>
-            تحديث المالية
+            {trUI("تحديث المالية")}
           </button>
         </div>
         <button className="primary" disabled={loading || !!error} onClick={() => edit()}>
-          + إضافة حركة
+          {trUI("+ إضافة حركة")}
         </button>
       </div>
       {error && (
         <p role="alert" className="error-banner">
-          {error}
+          {trUI(error)}
         </p>
       )}
       {error ? null : loading ? (
-        <p>جارٍ تحميل المالية…</p>
+        <p>{trUI("جارٍ تحميل المالية…")}</p>
       ) : (
         <>
           {section === 0 ? (
@@ -202,7 +203,7 @@ export function Finance({
                   ['صافي حركة النقد', s.cash],
                 ].map(([label, value]) => (
                   <div className="metric" key={String(label)}>
-                    <span>{label}</span>
+                    <span>{trUI(label)}</span>
                     <strong className="money-metric">
                       <Count value={Number(value)} currency={currency} />
                     </strong>
@@ -210,14 +211,12 @@ export function Finance({
                 ))}
               </div>
               <details className="finance-note">
-                <summary>إزاي بتتحسب الأرقام؟</summary>
-                النتيجة التشغيلية = صافي الفواتير الصادرة + الإيرادات الأخرى − المصاريف والمرتبات، حسب
-                تاريخ العملية. لا تشمل إهلاك الأصول أو تسويات الضرائب. صافي حركة النقد حسب تاريخ السداد
-                ويشمل شراء الأصول؛ ليس رصيد البنك. لا تُكرر فاتورة أو دفعة عميل كإيراد يدوي.
+                <summary>{trUI("إزاي بتتحسب الأرقام؟")}</summary>
+                {trUI("النتيجة التشغيلية = صافي الفواتير الصادرة + الإيرادات الأخرى − المصاريف والمرتبات، حسب تاريخ العملية. لا تشمل إهلاك الأصول أو تسويات الضرائب. صافي حركة النقد حسب تاريخ السداد ويشمل شراء الأصول؛ ليس رصيد البنك. لا تُكرر فاتورة أو دفعة عميل كإيراد يدوي.")}
               </details>
               <div className="insights-grid">
                 <section className="panel padded">
-                  <h2>الداخل والخارج خلال الفترة</h2>
+                  <h2>{trUI("الداخل والخارج خلال الفترة")}</h2>
                   <div className="cash-bars">
                     {[
                       ['نقد داخل', s.incoming],
@@ -225,7 +224,7 @@ export function Finance({
                     ].map(([label, v]) => (
                       <div key={String(label)}>
                         <span>
-                          {label} · {money(Number(v), currency)}
+                          {trUI(label)} · {money(Number(v), currency)}
                         </span>
                         <div>
                           <i
@@ -239,15 +238,15 @@ export function Finance({
                   </div>
                 </section>
                 <section className="panel padded">
-                  <h2>أرصدة كل الفترات · {currency}</h2>
+                  <h2>{trUI("أرصدة كل الفترات ·")} {currency}</h2>
                   <p>
-                    مستحق لك: <b>{money(s.receivables, currency)}</b>
+                    {trUI("مستحق لك:")} <b>{money(s.receivables, currency)}</b>
                   </p>
                   <p>
-                    التزامات غير مدفوعة: <b>{money(s.payables, currency)}</b>
+                    {trUI("التزامات غير مدفوعة:")} <b>{money(s.payables, currency)}</b>
                   </p>
                   <p>
-                    الأصول بتكلفة الشراء: <b>{money(s.assets, currency)}</b>
+                    {trUI("الأصول بتكلفة الشراء:")} <b>{money(s.assets, currency)}</b>
                   </p>
                 </section>
               </div>
@@ -262,7 +261,7 @@ export function Finance({
                       key={k}
                       onClick={() => setTab(k)}
                     >
-                      {label}
+                      {trUI(label)}
                     </button>
                   ))}
                 </div>
@@ -271,26 +270,26 @@ export function Finance({
                 <table className="records">
                   <thead>
                     <tr>
-                      <th>البيان</th>
-                      <th>النوع</th>
-                      <th>التاريخ</th>
-                      <th>المبلغ</th>
-                      <th>الحالة / المتبقي</th>
-                      <th>الإجراء</th>
+                      <th>{trUI("البيان")}</th>
+                      <th>{trUI("النوع")}</th>
+                      <th>{trUI("التاريخ")}</th>
+                      <th>{trUI("المبلغ")}</th>
+                      <th>{trUI("الحالة / المتبقي")}</th>
+                      <th>{trUI("الإجراء")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {section === 2
                       ? invoices.map((r) => (
                           <tr key={r.id}>
-                            <td data-label="البيان">
+                            <td data-k-field="البيان" data-label={trUI("البيان")}>
                               {r.data.title}
                               <small>{r.data.number}</small>
                             </td>
-                            <td data-label="النوع">فاتورة</td>
-                            <td data-label="التاريخ">{r.data.date}</td>
-                            <td data-label="المبلغ">{money(totals(r.data).total, currency)}</td>
-                            <td data-label="الحالة / المتبقي">
+                            <td data-k-field="النوع" data-label={trUI("النوع")}>{trUI("فاتورة")}</td>
+                            <td data-k-field="التاريخ" data-label={trUI("التاريخ")}>{r.data.date}</td>
+                            <td data-k-field="المبلغ" data-label={trUI("المبلغ")}>{money(totals(r.data).total, currency)}</td>
+                            <td data-k-field="الحالة / المتبقي" data-label={trUI("الحالة / المتبقي")}>
                               {money(
                                 Math.max(
                                   0,
@@ -304,31 +303,31 @@ export function Finance({
                             </td>
                             <td className="record-action">
                               <button className="text-button" onClick={() => onDocument(r)}>
-                                فتح / تسجيل دفعة
+                                {trUI("فتح / تسجيل دفعة")}
                               </button>
                             </td>
                           </tr>
                         ))
                       : filtered.map((r) => (
                           <tr key={r.id}>
-                            <td data-label="البيان">
+                            <td data-k-field="البيان" data-label={trUI("البيان")}>
                               {r.data.title}
                               <small>{r.data.employee || r.data.category}</small>
                             </td>
-                            <td data-label="النوع">{labels[r.data.kind]}</td>
-                            <td data-label="التاريخ">{r.data.date}</td>
-                            <td data-label="المبلغ">{money(r.data.amount, currency)}</td>
-                            <td data-label="الحالة / المتبقي">
+                            <td data-k-field="النوع" data-label={trUI("النوع")}>{trUI(labels[r.data.kind])}</td>
+                            <td data-k-field="التاريخ" data-label={trUI("التاريخ")}>{r.data.date}</td>
+                            <td data-k-field="المبلغ" data-label={trUI("المبلغ")}>{money(r.data.amount, currency)}</td>
+                            <td data-k-field="الحالة / المتبقي" data-label={trUI("الحالة / المتبقي")}>
                               {r.data.status === 'paid'
-                                ? 'مسدد'
+                                ? trUI('مسدد')
                                 : r.data.status === 'void'
-                                  ? 'ملغى'
-                                  : 'مستحق'}{' '}
-                              {r.data.due && <small>الاستحقاق: {r.data.due}</small>}
+                                  ? trUI('ملغى')
+                                  : trUI('مستحق')}{' '}
+                              {r.data.due && <small>{trUI("الاستحقاق:")} {r.data.due}</small>}
                             </td>
                             <td className="record-action">
                               <button className="text-button" onClick={() => edit(r)}>
-                                تعديل
+                                {trUI("تعديل")}
                               </button>
                             </td>
                           </tr>
@@ -337,14 +336,13 @@ export function Finance({
                 </table>
                 {(section === 2 ? !invoices.length : !filtered.length) && (
                   <p className="padded muted">
-                    لا توجد سجلات لهذه الفترة والعملة. أضف أول حركة لبدء التقرير.
+                    {trUI("لا توجد سجلات لهذه الفترة والعملة. أضف أول حركة لبدء التقرير.")}
                   </p>
                 )}
               </section>
               {section === 1 && (
                 <p className="section-note">
-                  المرتبات تُسجَّل لكل موظف وكل شهر كحركة مستقلة قابلة للتعديل، ولا تتكرر تلقائيًا.
-                  لإلغاء حركة اختر «ملغى» فتُستبعد من الحسابات مع الاحتفاظ بها.
+                  {trUI("المرتبات تُسجَّل لكل موظف وكل شهر كحركة مستقلة قابلة للتعديل، ولا تتكرر تلقائيًا. لإلغاء حركة اختر «ملغى» فتُستبعد من الحسابات مع الاحتفاظ بها.")}
                 </p>
               )}
             </>
@@ -353,18 +351,18 @@ export function Finance({
       )}
       {editing !== undefined && (
         <Dialog open onOpenChange={(v) => !v && !saving && setEditing(undefined)}>
-          <DialogContent className="editor" dir="rtl">
+          <DialogContent className="editor" dir={flowDir()}>
             <DialogHeader>
-              <DialogTitle>{editing ? 'تعديل الحركة' : 'إضافة حركة مالية'}</DialogTitle>
+              <DialogTitle>{editing ? trUI('تعديل الحركة') : trUI('إضافة حركة مالية')}</DialogTitle>
               <DialogDescription>
-                بيانات المدير والحسابات فقط. ما تسجّلش الفاتورة أو دفعة عميل تاني كإيراد يدوي.
+                {trUI("بيانات المدير والحسابات فقط. ما تسجّلش الفاتورة أو دفعة عميل تاني كإيراد يدوي.")}
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={save}>
               <fieldset disabled={saving}>
                 <div className="form-grid">
                   <label className="field">
-                    <span>النوع</span>
+                    <span>{trUI("النوع")}</span>
                     <select value={d.kind} onChange={(e) => set('kind', e.target.value)}>
                       {Object.entries(labels).map(([k, v]) => (
                         <option value={k} key={k}>
@@ -376,7 +374,7 @@ export function Finance({
                   {input('title', 'البيان *', 'text', true)}
                   {input('amount', 'المبلغ *', 'number', true)}
                   <label className="field">
-                    <span>العملة</span>
+                    <span>{trUI("العملة")}</span>
                     <select value={d.currency} onChange={(e) => set('currency', e.target.value)}>
                       {['EGP', 'SAR', 'USD', 'AED'].map((c) => (
                         <option key={c}>{c}</option>
@@ -394,16 +392,16 @@ export function Finance({
                     ? input('employee', 'اسم الموظف *', 'text', true)
                     : input('category', 'التصنيف / وصف الأصل')}
                   <label className="field">
-                    <span>الحالة</span>
+                    <span>{trUI("الحالة")}</span>
                     <select value={d.status} onChange={(e) => set('status', e.target.value)}>
-                      <option value="pending">مستحق</option>
-                      <option value="paid">مسدد</option>
-                      <option value="void">ملغى</option>
+                      <option value="pending">{trUI("مستحق")}</option>
+                      <option value="paid">{trUI("مسدد")}</option>
+                      <option value="void">{trUI("ملغى")}</option>
                     </select>
                   </label>
                   {d.status === 'paid' && input('paidDate', 'تاريخ السداد الفعلي *', 'date', true)}
                   <label className="field wide">
-                    <span>ملاحظات</span>
+                    <span>{trUI("ملاحظات")}</span>
                     <textarea value={d.notes} onChange={(e) => set('notes', e.target.value)} />
                   </label>
                 </div>
@@ -424,7 +422,7 @@ export function Finance({
                     />
                   )}
                   <button className="primary" disabled={saving}>
-                    {saving ? 'جارٍ الحفظ…' : 'حفظ'}
+                    {saving ? trUI('جارٍ الحفظ…') : trUI('حفظ')}
                   </button>
                   <button
                     type="button"
@@ -432,7 +430,7 @@ export function Finance({
                     onClick={() => setEditing(undefined)}
                     disabled={saving}
                   >
-                    إلغاء
+                    {trUI("إلغاء")}
                   </button>
                 </div>
               </fieldset>

@@ -1,0 +1,72 @@
+import {checkFlow,chatLink,waNumber,blockedBy,inProject} from '../lib/workflow.ts';
+import assert from 'node:assert/strict';
+import {activitySeries, bySource, planDates, priorities, progress, receivables} from '../lib/insights.ts';
+import {previewClient, shareable} from '../lib/portal-view.ts';
+import {preferences} from '../lib/dashboard.ts';
+const day = '2026-12-30';
+const row = (kind,id,data,clientId='a') => ({
+  id,kind,data,clientId,updatedAt:day+'T11:00Z',owner:'internal@example.invalid'
+});
+{
+ const first=row('task','first',{projectId:'project',status:'مفتوحة'});
+ const next=row('task','next',{projectId:'project',flowLane:'delivery',status:'قيد التنفيذ',flowAfter:['first']});
+ const list=[first,next];
+ assert.deepEqual(blockedBy(next,list),['first']);
+ assert.equal(checkFlow(next,list),'blocked');
+ assert.equal(checkFlow(first,list),'reopen');
+ first.data.status='مكتملة';
+ assert.equal(checkFlow(next,list),'');
+ assert.equal(checkFlow({...next,clientId:'other'},list),'link');
+ assert.equal(checkFlow({...next,data:{...next.data,flowAfter:['first','first']}},list),'link');
+ assert.equal(checkFlow({...first,data:{...first.data,flowLane:'delivery'}},list),'');
+ assert.equal(checkFlow({...first,data:{...first.data,projectId:'other'}},list),'child');
+ assert.equal(checkFlow({...first,data:{...first.data,flowAfter:['next']}},list),'cycle');
+ assert.equal(inProject(list,row('project','project',{})).length,2);
+ assert.equal(waNumber('٠١٠١٢٣٤٥٦٧٨'),'201012345678');
+ assert.equal(waNumber('00 44 1234 567890'),'441234567890');
+ assert.equal(chatLink('+1 (202) 555-0140','نص & 2'),'https://wa.me/12025550140?text='+encodeURIComponent('نص & 2'));
+ for(const phone of ['','012','++20123456789','1?to=123','+0123456789','abc12345678','+1/2025550148'])assert.equal(chatLink(phone,'hello'),'');
+ console.log('PASS: dependencies, stages, waiting state and international WhatsApp links.');
+}
+const a = row('client','a',{name:'Example',status:'نشط',source:'Site',email:'private'},'');
+const b = row('client','b',{name:'Other',source:'Site'},'');
+const p = row('project','p',{title:'Project',status:'قيد التنفيذ',notes:'private',due:day});
+const task = row('task','t',{title:'private',status:'مكتملة',projectId:'p',completedOn:day});
+const other = row('task','u',{status:'مكتملة',projectId:'p',completedOn:'2026-12-23'},'b');
+const late = row('task','v',{status:'مفتوحة',projectId:'p',due:day,dueTime:'08:59'});
+const sent = row('document','invoice',{docKind:'invoice',number:'1',title:'Invoice',status:'صادر',currency:'EGP',due:day,
+  notes:'private',items:[{name:'Work',details:'Public',price:400,qty:1,internal:'private'}],studioSnapshot:{bank:'private'}});
+const draft = row('document','draft',{...sent.data,status:'مسودة'});
+const outside = row('document','other',sent.data,'b');
+const rows = [a,b,p,task,late,other,sent,draft,outside,row('note','note',{body:'private'})];
+assert.deepEqual(shareable(rows,a).map(r=>r.id),['p','invoice']);
+assert.equal(shareable(rows,{...a,data:{...a.data,status:'مؤرشف'}}).length,0);
+const view = previewClient(rows,a,rows.map(r=>r.id),'Hello',day);
+assert.equal(view.items.length,2);
+assert.deepEqual(view.items[0],{title:'Project',status:'قيد التنفيذ',due:day,type:'project',done:1,total:2});
+assert.doesNotMatch(JSON.stringify(view),/private|internal|Other/);
+assert.equal(previewClient(rows,a,['p'],'',day).items.length,1);
+assert.deepEqual(previewClient(rows,a,[],'',day).items,[]);
+assert.equal(progress(200,201,''),99);
+assert.equal(progress(0,0,'مكتمل'),100);
+assert.equal(progress(0,0,'قيد التنفيذ'),0);
+const usd = row('document','usd',{...sent.data,currency:'USD'});
+const payments = [sent,usd,draft,...['invoice','usd','draft','missing'].map((documentId,i)=>
+  row('payment',String(i),{documentId,date:day,amount:150+i}))];
+assert.equal(activitySeries(payments,[],day,7,'revenue','EGP').total,150);
+assert.equal(activitySeries(payments,[],day,7,'revenue','USD').total,151);
+const week = activitySeries(rows,[],day,7,'tasks','EGP');
+assert.deepEqual([week.total,week.prior,week.points.at(-1).date],[1,1,day]);
+const events = ['2026-12-29T22:30:00Z','2026-12-30T22:30:00Z','2026-12-23T12:00:00Z','bad'].map(createdAt=>({createdAt}));
+assert.deepEqual(activitySeries([],events,day,7,'activity','EGP').points.at(-1),{date:day,value:1,previous:1});
+const won = row('deal','win',{stage:'مكتسبة'});
+assert.equal(priorities([...rows,won],day,'09:00')[0].reason,'overdue');
+assert.deepEqual(priorities([...rows,won],day,'09:00').map(x=>x.row.id),['v','p']);
+assert.equal(bySource([a,b],[won,won])[0].percent,50);
+const invoices=[usd,draft,...['2026-12-29',day,'2027-01-05','2027-01-06','2027-01-28','2027-01-29',''].map((due,i)=>row('document',String(i),{...sent.data,due}))];
+assert.deepEqual(receivables(invoices,()=>12.42,day,'EGP').map(b=>b.amount),[12.42,24.84,24.84,12.42,12.42]);
+assert.equal(receivables(invoices,()=>0,day,'EGP').flatMap(b=>b.list).length,0);
+assert.deepEqual(planDates(day,3,7),[day,'2027-01-06','2027-01-13']);
+for (const input of [['',1,1],['2026-02-30',1,1],[day,13,7],[day,0,7],[day,3,3]])assert.throws(()=>planDates(...input));
+assert.equal(preferences({home:4}).home,4);
+console.log('PASS: selected client fields, project progress, cohorts, currency isolation, due bands, Cairo comparison, priorities and task schedules.');

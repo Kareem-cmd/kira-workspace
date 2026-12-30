@@ -1,3 +1,9 @@
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
+import {Brief,type Start} from './studio-overview';
+import {CommercialInsights} from './commercial-insights';
+import {Avatar} from './profile';
+import {Journey} from './journey';
+import {previewMode} from '@/lib/supabase';
 import { themes, readTheme } from '@/lib/theme';
 import { overdue, cairoTime } from '@/lib/tasks';
 import { Count } from './effects';
@@ -34,11 +40,11 @@ export function ThemePicker({ theme, setTheme }: { theme: string; setTheme: (the
   return (
     <label className="display-theme">
       <Palette size={18} />
-      <span>ثيم الموقع</span>
-      <select aria-label="ثيم الموقع" value={theme} onChange={(e) => setTheme(e.target.value)}>
+      <span>{trUI("ثيم الموقع")}</span>
+      <select aria-label={trUI("ثيم الموقع")} value={theme} onChange={(e) => setTheme(e.target.value)}>
         {Object.entries(themes).map(([key, title]) => (
           <option key={key} value={key}>
-            {title}
+            {trUI(title)}
           </option>
         ))}
       </select>
@@ -46,11 +52,15 @@ export function ThemePicker({ theme, setTheme }: { theme: string; setTheme: (the
   );
 }
 export function useThemeChoice() {
-  const [theme, setTheme] = useState(readTheme);
+  const [theme, setTheme] = useState(()=>{
+    const theme=previewMode && new URLSearchParams(location.search).get('theme');
+    return theme==='graphite'?'carbon':theme==='cloud'?'mist':theme==='glass'||theme==='glass-night'?theme:
+      previewMode&&!theme?'glass':readTheme();
+  });
   useEffect(() => {
     document.documentElement.dataset.kiraTheme = theme;
     try {
-      localStorage.setItem('kira-theme', theme);
+      if(!previewMode) localStorage.setItem('kira-theme', theme);
     } catch {}
     return () => {
       delete document.documentElement.dataset.kiraTheme;
@@ -64,7 +74,7 @@ export function Status({ member, online }: { member: Member; online: Presence })
   return (
     <span className="status">
       <i className={'online-dot ' + (here ? 'here' : '')} />
-      {!member.active ? 'موقوف' : !online ? 'الحالة غير متاحة' : here ? 'متصل الآن' : 'غير متصل'}
+      {!member.active ? trUI('موقوف') : !online ? trUI('الحالة غير متاحة') : here ? trUI('متصل الآن') : trUI('غير متصل')}
     </span>
   );
 }
@@ -85,24 +95,24 @@ export function Team({
   return (
     <section className="panel slab">
       <div className="slab-title">
-        <h2>{tour ? 'فريق تجريبي' : 'الفريق الآن'}</h2>
+        <h2>{tour ? trUI('فريق تجريبي') : trUI('الفريق الآن')}</h2>
         <button onClick={go}>
-          كل الفريق <ChevronLeft size={15} />
+          {trUI("كل الفريق")} <ChevronLeft size={15} />
         </button>
       </div>
       <div className="team-list">
         {team.slice(0, 5).map((m) => (
           <button key={m.email} onClick={go}>
-            <span className="face">{m.name.slice(0, 1)}</span>
+            <Avatar email={m.email} name={m.name}/>
             <span>
               <b>{m.name}</b>
-              <small>{roles[m.role]}</small>
+              <small>{trUI(roles[m.role])}</small>
             </span>
             <Status member={m} online={online} />
           </button>
         ))}
       </div>
-      {!online && <p className="fine">الحضور غير متاح حاليًا.</p>}
+      {!online && <p className="fine">{trUI("الحضور غير متاح حاليًا.")}</p>}
     </section>
   );
 }
@@ -128,7 +138,7 @@ export function matches(r: Row, q: string, name: string) {
   return (
     !v ||
     normalize(
-      [title, r.data.name, email, phone, contact, industry, number, name, stage, nextAction].join(' '),
+      [title, r.data.name, email, phone, contact, industry, number, name, stage, nextAction, r.data.source, trUI(r.data.status), trUI(stage), trUI(r.data.source)].join(' '),
     ).includes(v) ||
     (/^[\d+\s-]{4,}$/.test(v) &&
       !!phone &&
@@ -158,15 +168,15 @@ export function Finder({
   const list = rows.filter((r) => labels[r.kind] && matches(r, q, name(r.clientId)));
   return (
     <Dialog open onOpenChange={(v) => !v && close()}>
-      <DialogContent className="finder" dir="rtl">
-        <DialogTitle>بحث في مساحة العمل</DialogTitle>
-        <DialogDescription className="sr-only">ابحث عن سجل أو أنشئ سجلًا جديدًا</DialogDescription>
+      <DialogContent className="finder" dir={flowDir()}>
+        <DialogTitle>{trUI("بحث في مساحة العمل")}</DialogTitle>
+        <DialogDescription className="sr-only">{trUI("ابحث عن سجل أو أنشئ سجلًا جديدًا")}</DialogDescription>
         <div className="search">
           <Search size={18} />
           <input
             autoFocus
-            placeholder="اسم، رقم تليفون، مستند، مشروع…"
-            aria-label="بحث شامل"
+            placeholder={trUI("اسم، رقم تليفون، مستند، مشروع…")}
+            aria-label={trUI("بحث شامل")}
             value={q}
             onChange={(e) => {
               set(e.target.value);
@@ -191,12 +201,12 @@ export function Finder({
                 }}
               >
                 <Plus size={14} />
-                {labels[k]}
+                {trUI(labels[k])}
               </button>
             ))}
           </div>
         )}
-        <span className="fine">{q ? list.length + ' نتيجة' : 'أحدث السجلات'}</span>
+        <span className="fine">{q ? list.length + trUI(' نتيجة') : trUI('أحدث السجلات')}</span>
         <div className="found">
           {list.slice(0, limit).map((r) => (
             <button
@@ -206,14 +216,14 @@ export function Finder({
                 open(r);
               }}
             >
-              <span>{labels[r.kind]}</span>
+              <span>{trUI(labels[r.kind])}</span>
               <b>
                 {r.data.name || r.data.title}
                 <small>
                   {r.kind === 'client'
                     ? r.data.industry
                     : r.kind === 'task' && !r.clientId
-                      ? 'مهمة عادية'
+                      ? trUI('مهمة عادية')
                       : name(r.clientId)}{' '}
                   {r.data.number}
                 </small>
@@ -221,8 +231,8 @@ export function Finder({
               <ArrowUpLeft size={16} />
             </button>
           ))}
-          {!list.length && <p>لا توجد نتائج مطابقة.</p>}
-          {list.length > limit && <button onClick={() => more((n) => n + 30)}>عرض المزيد</button>}
+          {!list.length && <p>{trUI("لا توجد نتائج مطابقة.")}</p>}
+          {list.length > limit && <button onClick={() => more((n) => n + 30)}>{trUI("عرض المزيد")}</button>}
         </div>
       </DialogContent>
     </Dialog>
@@ -255,7 +265,7 @@ function Timeline({
     d.setUTCDate(d.getUTCDate() + i - 6);
     const date = dt.format(d);
     return {
-      day: d.toLocaleDateString('ar-EG', { weekday: 'short', timeZone: 'Africa/Cairo' }),
+      day: d.toLocaleDateString(uiLocale(), { weekday: 'short', timeZone: 'Africa/Cairo' }),
       events: activities.filter((_, i) => dates[i] === date),
     };
   });
@@ -275,19 +285,19 @@ function Timeline({
   return (
     <section className={'panel slab tempo' + (brief ? ' brief-plot' : '')}>
       <div className="slab-title">
-        <h2>{personal ? 'نشاط المسؤول' : 'نشاط الفريق'}</h2>
+        <h2>{personal ? trUI('نشاط المسؤول') : trUI('نشاط الفريق')}</h2>
         <span className="fine">
-          أيام النشاط <b dir="ltr">{days.filter((d) => d.events.length).length} / 7</b>
+          {trUI("أيام النشاط")} <b dir="ltr">{days.filter((d) => d.events.length).length} / 7</b>
         </span>
       </div>
       <div className="tempo-n">
         <strong>
           <Count value={current.events.length} />
         </strong>{' '}
-        حركة {offset === 0 ? 'اليوم' : 'يوم ' + current.day}
+        {trUI("حركة")} {offset === 0 ? trUI('اليوم') : trUI('يوم ') + current.day}
         <Pulse size={19} />
         <span className="week-total">
-          آخر ٧ أيام · {days.reduce((n, d) => n + d.events.length, 0)} حركة
+          {trUI("آخر ٧ أيام ·")} {days.reduce((n, d) => n + d.events.length, 0)} {trUI("حركة")}
         </span>
       </div>
       <div className="plot" dir="ltr">
@@ -352,11 +362,11 @@ function Timeline({
             noWeek && lastEvent ? (
               <button onClick={() => showClient(lastEvent.clientId)}>
                 <i />
-                آخر نشاط · {name(lastEvent.clientId)}
+                {trUI("آخر نشاط ·")} {name(lastEvent.clientId)}
                 <time>{dt.format(new Date(lastEvent.createdAt))}</time>
               </button>
             ) : (
-              <p className="fine">لا توجد حركات مسجلة في هذا اليوم.</p>
+              <p className="fine">{trUI("لا توجد حركات مسجلة في هذا اليوم.")}</p>
             )
           ) : (
             current.events.slice(0, expanded ? undefined : 2).map((a) => (
@@ -366,10 +376,10 @@ function Timeline({
                 onClick={() => showClient(a.clientId)}
               >
                 <i />
-                {a.message}
+                {trUI(a.message)}
                 {a.clientId ? ' · ' + name(a.clientId) : ''}
                 <time>
-                  {new Date(a.createdAt).toLocaleTimeString('ar-EG', {
+                  {new Date(a.createdAt).toLocaleTimeString(uiLocale(), {
                     hour: 'numeric',
                     minute: '2-digit',
                     timeZone: 'Africa/Cairo',
@@ -380,21 +390,22 @@ function Timeline({
           )}
           {!brief && current.events.length > 2 && (
             <button className="more" onClick={() => expand(!expanded)}>
-              {expanded ? 'عرض أقل' : 'عرض باقي الحركات'}
+              {expanded ? trUI('عرض أقل') : trUI('عرض باقي الحركات')}
             </button>
           )}
         </div>
       )}
       {brief && (
         <button className="event-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
-          {expanded ? 'إخفاء التفاصيل' : 'تفاصيل اليوم المحدد'} <ChevronLeft size={14} />
+          {expanded ? trUI('إخفاء التفاصيل') : trUI('تفاصيل اليوم المحدد')} <ChevronLeft size={14} />
         </button>
       )}
-      {activities.length >= 500 && <p className="fine">المصدر أحدث ٥٠٠ حركة متاحة لحسابك.</p>}
+      {activities.length >= 500 && <p className="fine">{trUI("المصدر أحدث ٥٠٠ حركة متاحة لحسابك.")}</p>}
     </section>
   );
 }
 export function Overview({
+  start,
   rows,
   activities,
   members,
@@ -417,6 +428,7 @@ export function Overview({
   setWide,
   leaders,
 }: {
+  start: Start;
   rows: Row[];
   activities: Activity[];
   members: Member[];
@@ -440,7 +452,10 @@ export function Overview({
   leaderboard: React.ReactNode;
 }) {
   const prefs = control.value;
-  const [section, setSection] = useState(prefs.home);
+  const [section, setSection] = useState(()=>{
+    const view=previewMode && new URLSearchParams(location.search).get('view');
+    return view==='journey'?4:view==='reports'?2:prefs.home;
+  });
   const [ownerChoice, selectOwner] = useState('');
   const [filters, changeFilters] = useState(blankFilters);
   const owner = me.role === 'admin' && members.some((m) => m.email === ownerChoice) ? ownerChoice : '';
@@ -558,29 +573,29 @@ export function Overview({
   const [more, expand] = useState(false);
 
   const totals = (
-    <section className="report-totals" aria-label="مؤشرات العمل">
+    <section className="report-totals" aria-label={trUI("مؤشرات العمل")}>
       {cards.map(({ title, list, part, detail, icon: Icon }) => (
-        <button type="button" key={title} onClick={() => drill(title, list)}>
+        <button type="button" key={title} onClick={() => drill(trUI(title), list)}>
           <span>
             <Icon size={16} />
-            {title}
+            {trUI(title)}
           </span>
           <strong>
             <Count value={list.length} arabic />
           </strong>
           <small>
-            {part.toLocaleString('ar-EG')} {detail}
+            {part.toLocaleString(uiLocale())} {trUI(detail)}
           </small>
         </button>
       ))}
     </section>
   );
   const dates = (
-    <section className="agenda-lite" aria-label="المواعيد والتسليمات">
+    <section className="agenda-lite" aria-label={trUI("المواعيد والتسليمات")}>
       <div className="slab-title">
-        <h2>المواعيد والتسليمات</h2>
+        <h2>{trUI("المواعيد والتسليمات")}</h2>
         <button onClick={() => go(9)}>
-          التقويم
+          {trUI("التقويم")}
           <ArrowUpLeft size={15} />
         </button>
       </div>
@@ -590,67 +605,35 @@ export function Overview({
           <span>
             <b dir="auto">{title}</b>
             <small>
-              {type} {time && '· ' + time}
+              {trUI(type)} {time && '· ' + time}
             </small>
           </span>
           <time className={date < today ? 'late' : ''}>
-            {date < today ? 'متأخر · ' : ''}
-            {date === today ? 'اليوم' : date.slice(5).split('-').reverse().join('/')}
+            {date < today ? trUI('متأخر · ') : ''}
+            {date === today ? trUI('اليوم') : date.slice(5).split('-').reverse().join('/')}
           </time>
         </button>
       ))}
       {!agenda.length && (
         <button className="free-agenda" onClick={() => go(9)}>
           <CalendarDays size={21} />
-          مفيش مواعيد أو تسليمات معلّقة
+          {trUI("مفيش مواعيد أو تسليمات معلّقة")}
         </button>
       )}
       {agenda.length > 3 && (
         <button className="more-dates" onClick={() => expand(!more)}>
-          {more ? 'عرض أقل' : 'كل المواعيد (' + agenda.length.toLocaleString('ar-EG') + ')'}
+          {more ? trUI('عرض أقل') : trUI('كل المواعيد (') + agenda.length.toLocaleString(uiLocale()) + ')'}
         </button>
       )}
     </section>
   );
-  const summary = (
-    <>
-      {prefs.metrics && totals}
-      {prefs.visuals && (
-        <div className="dash-charts">
-          <WorkChart
-            tasks={chartTasks}
-            filters={filters}
-            filter={(f) => {
-              changeFilters(f);
-              document.getElementById('dashboard-tasks')?.scrollIntoView({
-                block: 'start',
-                behavior:
-                  document.documentElement.dataset.kiraCalm === 'yes' ||
-                  matchMedia('(prefers-reduced-motion:reduce)').matches
-                    ? 'instant'
-                    : 'smooth',
-              });
-            }}
-            drill={drill}
-          />
-          <Timeline
-            key={owner}
-            brief
-            personal={!!owner}
-            activities={activity}
-            name={name}
-            showClient={showClient}
-          />
-        </div>
-      )}
-    </>
-  );
+  const summary=<Brief rows={rows} me={me} members={members} activity={activity} scope={scope} owner={owner} name={name} open={open} drill={drill} start={start} metrics={prefs.metrics} visuals={prefs.visuals}/>;
   return (
     <>
       <div className="overview-nav">
-        <Sections label="أقسام النظرة العامة" items={panels} value={section} onChange={choose} />
+        <Sections label={trUI("أقسام النظرة العامة")} items={[...panels]} value={section} onChange={choose} />
         <DashboardOptions
-          showScope={section !== 3}
+          showScope={section !== 3 && section!==4}
           owner={owner}
           select={select}
           me={me}
@@ -665,7 +648,7 @@ export function Overview({
       <div className="unified" hidden={!visibleTasks}>
         {combined && !prefs.workFirst && summary}
         {daily && (
-          <div className="daily-pair">
+          <><WorkChart tasks={chartTasks} filters={filters} filter={changeFilters} drill={drill}/><div className="daily-pair">
             <Focus
               rows={scope}
               team={!taskOwner}
@@ -674,7 +657,7 @@ export function Overview({
               drill={drill}
             />
             {dates}
-          </div>
+          </div></>
         )}
         {myTasks({
           filters,
@@ -705,6 +688,7 @@ export function Overview({
       {section === 2 && (
         <>
           {totals}
+          {me.role!=='delivery'&&<CommercialInsights clients={clients} deals={deals} invoices={unpaid} balance={balance} drill={drill} showFinance={me.role!=='sales'}/>}
           <div className="overview report-grid">
             <Timeline
               key={owner}
@@ -716,15 +700,15 @@ export function Overview({
             {me.role !== 'delivery' && (
               <section className="panel slab">
                 <div className="slab-title">
-                  <h2>مراحل المبيعات</h2>
+                  <h2>{trUI("مراحل المبيعات")}</h2>
                   <button onClick={() => go(2)}>
-                    اللوحة <ChevronLeft size={15} />
+                    {trUI("اللوحة")} <ChevronLeft size={15} />
                   </button>
                 </div>
                 <div className="stage-grid">
                   {byStage.map((list, i) => (
-                    <button key={i} onClick={() => (owner ? drill(stages[i], list) : go(2, stages[i]))}>
-                      <span>{stages[i]}</span>
+                    <button key={i} onClick={() => (owner ? drill(trUI(stages[i]), list) : go(2, stages[i]))}>
+                      <span>{trUI(stages[i])}</span>
                       <i>
                         <b
                           style={{
@@ -739,9 +723,9 @@ export function Overview({
                   ))}
                 </div>
                 {won > 0 && (
-                  <button className="won-focus" onClick={() => drill('الفرص المكتسبة', byStage[6])}>
+                  <button className="won-focus" onClick={() => drill(trUI('الفرص المكتسبة'), byStage[6])}>
                     <Trophy size={17} />
-                    <span>فرص كسبناها</span>
+                    <span>{trUI("فرص كسبناها")}</span>
                     <strong>
                       <Count value={won} />
                     </strong>
@@ -750,14 +734,14 @@ export function Overview({
                 )}
                 <p className="fine">
                   {closed
-                    ? 'كسبنا ' +
+                    ? trUI('كسبنا ') +
                       won +
-                      ' من ' +
+                      trUI(' من ') +
                       closed +
-                      ' فرص مغلقة · ' +
+                      trUI(' فرص مغلقة · ') +
                       Math.round((won / closed) * 100) +
-                      '٪'
-                    : 'لا توجد فرص مغلقة لحساب نسبة الفوز.'}
+                      trUI('٪')
+                    : trUI('لا توجد فرص مغلقة لحساب نسبة الفوز.')}
                 </p>
               </section>
             )}
@@ -768,10 +752,11 @@ export function Overview({
           </div>
         </>
       )}
+      {section === 4 && <Journey rows={rows} members={members} open={open} financial={me.role!=='delivery'}/>}
       {section === 3 && leaderboard}
-      <button className="live-line dash-presence" onClick={() => go(5)} title="عرض الفريق">
+      <button className="live-line dash-presence" onClick={() => go(5)} title={trUI("عرض الفريق")}>
         <span className={'online-dot ' + (people.length ? 'here' : '')} />
-        {online ? people.length.toLocaleString('ar-EG') + ' متصل الآن' : 'حالة الفريق'}
+        {online ? people.length.toLocaleString(uiLocale()) + trUI(' متصل الآن') : trUI('حالة الفريق')}
         <ChevronLeft size={15} />
       </button>
     </>

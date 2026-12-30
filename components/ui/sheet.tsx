@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { t } from "@/lib/locale"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
@@ -77,7 +78,7 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
             <XIcon className="size-4" />
-            <span className="sr-only">إغلاق</span>
+            <span className="sr-only">{t("إغلاق")}</span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>

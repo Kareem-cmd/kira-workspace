@@ -3,7 +3,7 @@ import { overdue, cairoTime } from './tasks.ts';
 
 export const layouts = ['list', 'board', 'month', 'groups'] as const;
 export type Layout = (typeof layouts)[number];
-export const panels = ['المجمّعة', 'العمل اليومي', 'المؤشرات', 'المنافسة'];
+export const panels = ['المجمّعة', 'العمل اليومي', 'المؤشرات', 'المنافسة', 'رحلة العميل'];
 export const defaultPrefs = {
   layout: 'list' as Layout,
   home: 0,

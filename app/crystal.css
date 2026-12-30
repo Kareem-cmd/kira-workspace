@@ -1,0 +1,260 @@
+/* Glass palettes share the same depth levels, selection treatment and readable contrast. */
+:root[data-kira-theme=glass]{
+ --background:#d6e3f5;--surface:#f7faff;--surface-muted:#e1ecfc;--ink:#234f91;--text-muted:#435773;--foreground:#111f34;
+ --primary:#172b47;--line:#395e8f25;--glass-edge:#fff9;--glass-edge-soft:#fff6;
+ --kg-bg:radial-gradient(ellipse 56% 65% at 2% -12%,#fbffff,transparent),
+  radial-gradient(ellipse 44% 53% at 104% 31%,#d4f5ffcc,transparent),
+  radial-gradient(ellipse 64% 78% at 42% 115%,#a6c0edcd,transparent),
+  radial-gradient(ellipse 50% 52% at 3% 91%,#d6cff9aa,transparent),linear-gradient(145deg,#d8dfec,#dfe6f1 45%,#bccde8);
+ --kg-card:#ffffff8a;--kg-pane:#ffffff49;--kg-skin:#ffffff6e;--sheet:#eef5ff;--paper:#ffffff6e;
+ --kg-line:inset 0 1px 0 #ffffffbd,inset 1px 0 0 #ffffff59,inset -1px -1px 0 #ffffff45,0 7px 25px -13px #39588726;
+ --kg-field:#ffffff63;--kg-pop:#f4f8fff0;--kg-selected:linear-gradient(142deg,#283d5b,#101e34);--kg-on:#fcfdff;
+ --blue-pane:#739ee323;--water-glow:#bcf5ff9e;--ice:#ffffff86;--stage-ok:#17529d;--stage-urgent:#a03b52;--kc-edge:#507cbc;--kc-hold:#c65b76;
+}
+:root[data-kira-theme=glass-night]{
+ --kg-bg:radial-gradient(ellipse 63% 71% at -8% -7%,#274466,transparent),radial-gradient(ellipse 54% 64% at 95% 30%,#164054a3,transparent),
+ radial-gradient(ellipse 62% 65% at 61% 113%,#354e88bb,transparent),linear-gradient(155deg,#101927,#0d1728);
+ --line:#c6dfff2a;--kg-card:#bddeff15;--kg-pane:#bdd9ff12;--kg-skin:#c1d9ff1c;--glass-edge:#c4dfff35;--glass-edge-soft:#bad9ff20;
+ --kg-field:#daeaff12;--kg-pop:#172941f2;--kg-selected:linear-gradient(145deg,#f4faff,#c5dfff);--kg-on:#132744;
+ --kg-line:inset 0 1px 0 #e0f2ff36,inset 1px 0 0 #e2f4ff16,inset -1px -1px 0 #d8f1ff0b,0 9px 27px -15px #0004;
+ --sheet:#192a42;--surface-muted:#23334b;--ink:#b6d8ff;--primary:#476eaa;--text-muted:#c1d3e9;
+ --blue-pane:#89baff25;--water-glow:#71deff40;--ice:#cceaff21;--stage-ok:#b3d6ff;--stage-urgent:#ffbfcc;--kc-edge:#95c5ff;--kc-hold:#ff9cb6;
+}
+@media screen{
+ :root[data-kira-theme^=glass]{
+  --kg-material:var(--light,linear-gradient(transparent,transparent)),linear-gradient(148deg,var(--kg-pane),transparent 68%),var(--kg-pane);
+  --kg-layer:blur(10px) saturate(122%);
+  --surface-edge:var(--glass-edge-soft);--radius:18px;
+  color:var(--foreground);
+ }
+ :root[data-kira-theme^=glass] :is(button,a,select,input,textarea,[role=button]):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+ :root[data-kira-theme^=glass] select option{background:var(--surface);color:var(--foreground)}
+ :root[data-kira-theme^=glass] :is(input,textarea)::placeholder{color:var(--text-muted);opacity:.86}
+ :root[data-kira-theme^=glass] .studio .desk-top{max-width:1810px;margin:auto}
+ :root[data-kira-theme^=glass] .studio .desk-top .kg-brand{font-family:'Segoe UI',sans-serif;align-items:center}
+ :root[data-kira-theme^=glass] .kg-links button{font-weight:600}
+ :root[data-kira-theme^=glass] .studio :is(.heading,.kc-heading){padding:0;margin-block:5px 21px;align-items:center}
+ :root[data-kira-theme^=glass] .studio :is(.heading,.kc-heading) h1{font-size:clamp(27px,2.25vw,37px);line-height:1.38;margin-block:0;color:var(--foreground);font-weight:750}
+ :root[data-kira-theme^=glass] .heading p{line-height:1.7;margin-top:5px;color:var(--text-muted);font-weight:550}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.panel,.kx-box,.kx-stat,.metric,.kanban-column,.k-column,.agenda-lite,.report-totals,.task-month,.k-list:not(.compact),.owner-groups>section,.filters-open,.task-options,.dash-tasks,.kx-delivery,.league,.kx-welcome,.kx-pstats,.finance-note[open]){
+   background:var(--light,linear-gradient(transparent,transparent)),linear-gradient(144deg,var(--kg-pane),transparent 58%),var(--kg-pane);
+   border:1px solid var(--glass-edge-soft);box-shadow:var(--kg-line);border-radius:26px;
+   -webkit-backdrop-filter:var(--kg-layer);backdrop-filter:var(--kg-layer);
+ }
+ :root[data-kira-theme^=glass] .studio :is(.k-column,.kanban-column,.metric,.kx-stat,.project-card,.task-month){-webkit-backdrop-filter:none;backdrop-filter:none}
+ :root[data-kira-theme^=glass] .studio .work-area .kx-stat{border-radius:23px;background:var(--light,linear-gradient(transparent,transparent)),linear-gradient(117deg,color-mix(in srgb,var(--tone,var(--ink)) 9%,var(--kg-card)),var(--kg-pane));padding-inline:20px}
+ :root[data-kira-theme^=glass] .studio .work-area .kx-stat.shade-1{--tone:#37959d}
+ :root[data-kira-theme^=glass] .studio .work-area .kx-stat.shade-2{--tone:#9273d4}
+ :root[data-kira-theme^=glass] .studio .work-area .kx-stat.shade-3{--tone:#4676c4}
+ :root[data-kira-theme=glass-night] .studio .work-area .kx-stat{--tone:#9cc1ff}
+ :root[data-kira-theme=glass-night] .studio .work-area .kx-stat.shade-1{--tone:#91ded9}
+ :root[data-kira-theme=glass-night] .studio .work-area .kx-stat.shade-2{--tone:#c6b2ff}
+ :root[data-kira-theme=glass-night] .studio .work-area .kx-stat.shade-3{--tone:#97c6ef}
+ :root[data-kira-theme^=glass] .studio .work-area .kx-plot{background:linear-gradient(140deg,var(--kg-card),var(--kg-pane));box-shadow:inset 0 1px 0 var(--glass-edge);border:0;border-radius:20px;backdrop-filter:none}
+ :root[data-kira-theme^=glass] .studio :is(.op-calendar,.k-board,.op-board,.project-grid,.overview-nav,.k-views,.kx-hub,.kx-main){background:transparent;box-shadow:none;border:none;backdrop-filter:none}
+ :root[data-kira-theme^=glass] .studio :is(.op-calendar,.k-board,.op-board,.project-grid,.kx-hub,.kx-main,.kx-stats,.metrics,.insights-grid){gap:16px}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.deal-card,.k-column .k-item,.op-event,.kx-people button,.next-appointment,.team-list button,.stage-grid button,.op-copies article,.kx-tip,.race-line,.note-card,.kg-list>button:hover,.k-uploads,.related-card,.k-drop){
+  background:linear-gradient(130deg,var(--kg-field),var(--kg-pane));border:1px solid var(--glass-edge-soft);box-shadow:var(--kg-line);border-radius:18px;backdrop-filter:none
+ }
+ :root[data-kira-theme^=glass] .studio .work-area .race-line.mine{background:var(--blue-pane);border-color:var(--ink)}
+ :root[data-kira-theme^=glass] .studio .kx-people button[aria-pressed=true]{background:var(--blue-pane);box-shadow:inset 0 0 0 1.5px var(--ink)}
+ :root[data-kira-theme^=glass] .studio .kx-people{gap:6px}
+ :root[data-kira-theme^=glass] .report-totals{overflow:hidden}
+ :root[data-kira-theme^=glass] .studio .report-totals>*{background:none;border-radius:0}
+ :root[data-kira-theme^=glass] .studio .dash-tasks.my-tasks{padding:20px;min-width:0;margin-top:18px}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.dash-tasks .k-list,.owner-groups .k-list,.k-list .k-item,.dash-tasks .k-item){
+  border:0;box-shadow:none;background:transparent;border-radius:0;backdrop-filter:none
+ }
+ :root[data-kira-theme^=glass] .studio .k-list .k-item{padding:17px 5px}
+ :root[data-kira-theme^=glass] .studio .k-list .k-item+.k-item{border-block-start:1px solid var(--line)}
+ :root[data-kira-theme^=glass] .studio .k-list .k-item:hover{background:var(--kg-pane)}
+ :root[data-kira-theme^=glass] .studio .k-list:not(.compact){padding-inline:22px}
+ :root[data-kira-theme^=glass] .studio .k-item :is(.k-open,.k-meta){text-align:start}
+ :root[data-kira-theme^=glass] .studio .k-item .k-state{border-radius:40px;min-height:34px;background:var(--blue-pane);color:var(--ink);box-shadow:inset 0 1px 0 var(--glass-edge-soft)}
+ :root[data-kira-theme^=glass] .studio :is(.k-tick,.k-track,.k-tick svg){border-radius:8px}
+ :root[data-kira-theme^=glass] .studio .k-column .k-item{padding:14px;margin-block:8px}
+ :root[data-kira-theme^=glass] .studio :is(.k-column.over,.kanban-column.is-over,.kanban-column.drop-target){box-shadow:inset 0 0 0 2px var(--ink);background:var(--blue-pane)}
+ :root[data-kira-theme^=glass] .studio :is(.k-column,.kanban-column) :is(h2,h3,header){background:none;color:var(--foreground)}
+ :root[data-kira-theme^=glass] .studio .kanban-column .column-add{border-radius:18px;background:var(--kg-field);border:1px dashed var(--line)}
+ :root[data-kira-theme^=glass] .studio .kanban-column :is(.mini-avatar,.avatar),:root[data-kira-theme^=glass] .mini-avatar{padding:0;background:none;width:auto;height:auto}
+ :root[data-kira-theme^=glass] .studio .project-card{display:flex;flex-direction:column;border-radius:26px;min-width:0;padding:23px;align-items:stretch}
+ :root[data-kira-theme^=glass] .studio .project-card>p{flex:1;min-height:38px}
+ :root[data-kira-theme^=glass] .studio .project-card :is(.muted,h2,button){text-align:start}
+ :root[data-kira-theme^=glass] .studio .project-card [data-slot=progress]{background:var(--blue-pane);border-radius:12px;height:7px}
+ :root[data-kira-theme^=glass] [data-slot=progress-indicator]{background:linear-gradient(110deg,#699fe1,#5985d6 56%,#88b5eb);border-radius:inherit}
+ :root[data-kira-theme^=glass] .studio .project-card .kg-project-actions .text-button{margin:0;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:26px;background:var(--kg-field);font-weight:650;color:var(--ink)}
+ :root[data-kira-theme^=glass] .studio :is(.heading,.desk-top,.toolbar,.task-title,.kg-tools,.section-nav,.kg-project-actions,.filter-trigger,.kx-row,.toolbar-controls,.kg-actions) button{line-height:1.5}
+ :root[data-kira-theme^=glass] .studio .section-nav,:root[data-kira-theme^=glass] :is(.layout-picker,.view-switch,.league .segment,.kx-buttons,.op-nav,.client-tabs [data-slot=tabs-list]){
+  border:1px solid var(--glass-edge-soft);background:var(--kg-pane);box-shadow:var(--kg-line);padding:5px;gap:4px;align-items:center;
+  border-radius:25px;width:fit-content;max-width:100%;min-width:0;backdrop-filter:blur(14px)
+ }
+ :root[data-kira-theme^=glass] .studio .section-nav{margin-bottom:20px}
+ :root[data-kira-theme^=glass] .studio .overview-nav{border:none;gap:12px;margin-bottom:20px}
+ :root[data-kira-theme^=glass] .studio .overview-nav .section-nav{margin:0}
+ :root[data-kira-theme^=glass] body :is(.section-nav,.layout-picker,.view-switch,.league .segment,.kx-buttons,.op-nav) button,
+ :root[data-kira-theme^=glass] .client-tabs [data-slot=tabs-trigger]{
+   padding:8px clamp(12px,1.15vw,20px);border:0;line-height:1.5;min-height:38px;min-width:0;border-radius:23px;background:transparent;box-shadow:none;color:var(--text-muted);font-size:14px;font-weight:600;
+ }
+ :root[data-kira-theme^=glass] body :is(.section-nav,.layout-picker,.view-switch,.league .segment,.kx-buttons,.op-nav) button:is([aria-pressed=true],.active),
+ :root[data-kira-theme^=glass] .client-tabs [data-slot=tabs-trigger][data-state=active],
+ :root[data-kira-theme^=glass] .studio :is(.kg-dock,.kg-links) button:is([aria-current=page],[aria-pressed=true]),
+ :root[data-kira-theme^=glass] :is(.kc-modes button[aria-pressed=true],.kc-add,.kg-tiles button:first-child,.kg-modal .kg-dark,.primary,.gate-submit){
+   background:var(--kg-selected);color:var(--kg-on);border-color:var(--glass-edge-soft);box-shadow:inset 0 1px 0 #fff4,0 4px 12px -4px #152c5733;
+ }
+ :root[data-kira-theme^=glass] :is(.primary,.secondary,.gate-submit){border-radius:26px;font-weight:650}
+ :root[data-kira-theme^=glass] .studio :is(.primary,.secondary){padding-inline:19px;min-height:42px}
+ :root[data-kira-theme^=glass] :is(.filter-trigger,.dash-custom,.dash-options select,.dash-options button,.secondary,.task-options select,.task-tools>button,.op-month-head button,.task-month .month-top button,.kx-filter:not(.kx-measure),.k-switch select,.k-views select:not(.k-state select),.toolbar-controls select,.toolbar-controls input,.field [data-slot=select-trigger],.toolbar [data-slot=select-trigger],.kx-currency,.finance-tabs button:not(.primary),.task-title .quick-task,.task-actions button,.contact-grid>a,.kg-wa,.contact-grid>span,.client-sheet .text-button,.op-share select,.display-theme select,.kg-actions button:not(.kg-dark)){
+  background:var(--kg-field);color:var(--foreground);border:1px solid var(--glass-edge-soft);box-shadow:var(--kg-line);border-radius:22px;
+ }
+ :root[data-kira-theme^=glass] .studio :is(.filter-trigger,.dash-custom,.task-tools>button,.dash-options button,.task-actions button,.toolbar-controls .secondary,.op-month-head button,.task-month .month-top button,.contact-grid>span,.client-sheet .text-button){
+  min-height:39px;padding:8px 14px;justify-content:center;align-items:center;gap:7px
+ }
+ :root[data-kira-theme^=glass] :is(.dash-options select,.toolbar-controls select,.toolbar-controls input,.task-options select){min-height:41px;padding-inline:13px}
+ :root[data-kira-theme^=glass] .studio :is(.toolbar .search,.task-search,.kx-search,.rail-team,.task-options,.team-list .status,.k-drop,.op-guests,.filters-open){
+  background:var(--kg-field);border:1px solid var(--glass-edge-soft);border-radius:25px;box-shadow:var(--kg-line)
+ }
+ :root[data-kira-theme^=glass] .studio :is(.toolbar .search,.task-search,.kx-search){min-height:44px;padding-inline:16px;gap:10px;align-items:center}
+ :root[data-kira-theme^=glass] .studio :is(.search,.task-search,.kx-search) input{background:none;box-shadow:none;border:0;min-width:0;text-align:start}
+ :root[data-kira-theme^=glass] .studio :is(.toolbar,.k-switch){align-items:center;gap:12px;margin-bottom:18px}
+ :root[data-kira-theme^=glass] .studio .toolbar .filters-open{padding:12px;border-radius:20px}
+ :root[data-kira-theme^=glass] :is(.badge,.chip,.kx-flag,.k-receipt,.kx-symbol,.avatar,.cell-sub .badge,.status,.reset-filter,.filter-tag,.k-meta small){border-radius:20px}
+ :root[data-kira-theme^=glass] .studio .badge{padding:5px 12px;box-shadow:inset 0 1px 0 var(--glass-edge-soft);border:1px solid var(--glass-edge-soft)}
+ :root[data-kira-theme^=glass] .studio :is(.badge,.k-meta,.kx-flag,.cell-sub,.k-due,.status){font-weight:600}
+ :root[data-kira-theme^=glass] .studio .badge:not(.success,.danger,.amber){color:var(--ink);background:var(--blue-pane)}
+ :root[data-kira-theme^=glass] .studio .records :is(th,td){text-align:start;vertical-align:middle;background:transparent}
+ :root[data-kira-theme^=glass] .studio .records thead tr{background:var(--kg-pane)}
+ :root[data-kira-theme^=glass] .studio .records tr{border-color:var(--line)}
+ :root[data-kira-theme^=glass] .studio :is(.records tbody tr,.client-cell,.kg-list button,.k-item,.op-days button,.team-list button,.kg-step):hover{background-color:var(--kg-field)}
+ :root[data-kira-theme^=glass] .studio .records .client-cell{background:none}
+ :root[data-kira-theme^=glass] .studio .records .record-action{text-align:end}
+ :root[data-kira-theme^=glass] .studio .records .cell-sub[dir=ltr]{text-align:inherit}
+ :root[data-kira-theme^=glass] .studio .records .icon-button{background:var(--kg-field);border-radius:50%;box-shadow:var(--kg-line);display:inline-grid;place-items:center;width:35px;height:35px}
+ :root[data-kira-theme^=glass] .studio .records [data-k-field="العضو"]{overflow-wrap:anywhere}
+ :root[data-kira-theme^=glass] .studio .records [data-k-field="العضو"] .kg-person{gap:10px}
+ :root[data-kira-theme^=glass] .kg-person small{font-size:12px}
+ :root[data-kira-theme^=glass] .studio .records [data-k-field="العضو"] .kg-person small{display:none}
+ :root[data-kira-theme^=glass] .studio .records [data-k-field="العضو"] .cell-sub{margin-inline-start:44px;margin-top:-6px;display:block}
+ :root[data-kira-theme^=glass] .studio .kg-list b{color:var(--stage-ok);background:var(--blue-pane)}
+ :root[data-kira-theme^=glass] .studio .kg-list b[data-active=true]{color:var(--stage-urgent);background:#db67742a}
+ :root[data-kira-theme^=glass] .studio :is(.op-calendar,.op-board,.kanban,.kg-lanes){padding:0;border-radius:0}
+ :root[data-kira-theme^=glass] .studio .op-calendar .panel{min-width:0}
+ :root[data-kira-theme^=glass] .studio :is(.op-days,.month-grid){border:none;gap:4px;background:none}
+ :root[data-kira-theme^=glass] .studio :is(.op-days,.month-grid)>:is(button,strong){
+  background:var(--kg-pane);border-radius:13px;border:1px solid var(--glass-edge-soft);box-shadow:inset 0 1px 0 var(--glass-edge-soft);
+ }
+ :root[data-kira-theme^=glass] .studio .op-days>button:not([aria-pressed=true]):not(:hover){background:var(--kg-pane)}
+ :root[data-kira-theme^=glass] .studio .op-days>button[data-out=true]:not([aria-pressed=true]):not(:hover){background:transparent;box-shadow:none}
+ :root[data-kira-theme^=glass] .studio :is(.op-days,.month-grid)>button[aria-pressed=true]{outline:2px solid var(--ink);background:var(--blue-pane)}
+ :root[data-kira-theme^=glass] .studio :is(.op-days,.month-grid)>strong{display:flex;align-items:center;justify-content:center;background:none;border:none;box-shadow:none}
+ :root[data-kira-theme^=glass] .studio :is(.op-days,.month-grid) :is(span,b,i){border-radius:9px}
+ :root[data-kira-theme^=glass] .studio .op-agenda .op-event{padding:12px;margin-block:8px}
+ :root[data-kira-theme^=glass] .studio .moment{
+   --sky:#142c55;--dusk:#3b77b1;--mid:#315079;--deep:#172b50;--sun:#c2f6ff;
+   background:linear-gradient(138deg,#294f7fee,#294875e0 44%,#20365aff);color:#fff;
+   border-radius:26px;box-shadow:var(--kg-line)
+ }
+ :root[data-kira-theme^=glass] .studio .league .champion{background:radial-gradient(ellipse at 45% 28%,#60a4d398,transparent 56%),linear-gradient(152deg,#254f7b,#20396b 60%,#112844);border-radius:23px;box-shadow:var(--kg-line)}
+ :root[data-kira-theme^=glass] .studio .league .champ-lines{background:repeating-radial-gradient(circle at 50% 28%,transparent 0 18px,#b4e1ff29 18.5px 19px,transparent 19.5px 27px)}
+ :root[data-kira-theme^=glass] .studio .league .race-list{gap:7px}
+ :root[data-kira-theme^=glass] .studio .league .race-line{margin-block:4px}
+ :root[data-kira-theme^=glass] .studio .league .race-line .medallion{display:grid;place-items:center}
+ :root[data-kira-theme^=glass] .studio .league .medallion .kg-avatar{max-width:100%;max-height:100%}
+ :root[data-kira-theme^=glass] :is([data-slot=dialog-overlay],[data-slot=sheet-overlay]){background:#0c24413b;backdrop-filter:blur(6px) saturate(125%)}
+ :root[data-kira-theme^=glass] body :is(.editor.k-task-editor,.editor,.client-sheet,.race-dialog,.finder,.kg-modal,.drawer,.document-dialog,.recycle-confirm,.kx-preview,[data-slot=select-content],[data-slot=popover-content],[data-slot=dropdown-menu-content]){
+   background:linear-gradient(138deg,var(--kg-field),transparent),var(--kg-pop)!important;backdrop-filter:blur(28px) saturate(150%);border:1px solid var(--glass-edge);color:var(--foreground);box-shadow:var(--kg-line),0 18px 100px #0c254439;
+ }
+ :root[data-kira-theme^=glass] body :is(.editor,.race-dialog,.kg-modal,.finder,.recycle-confirm,.kx-preview){border-radius:28px}
+ :root[data-kira-theme^=glass] body :is(.client-sheet,.drawer){border-radius:26px 0 0 26px}
+ :root[dir=rtl][data-kira-theme^=glass] body .client-sheet,:root[dir=ltr][data-kira-theme^=glass] body .drawer{border-radius:0 26px 26px 0}
+ :root[data-kira-theme^=glass] :is([data-slot=select-content],[data-slot=popover-content],[data-slot=dropdown-menu-content]){border-radius:18px}
+ :root[data-kira-theme^=glass] :is([data-slot=select-item],[data-slot=dropdown-menu-item]){border-radius:13px;padding-block:9px}
+ :root[data-kira-theme^=glass] :is(.editor,.client-sheet,.kg-modal,.race-dialog,.kx-sharing,.dash-tasks,.op-share) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range]),textarea,select:not(.k-state select,[aria-hidden=true]),[data-slot=select-trigger]){
+   border:1px solid var(--line);background:var(--kg-field);border-radius:15px;color:var(--foreground);box-shadow:inset 0 1px 3px #16284c06;
+ }
+ :root[data-kira-theme^=glass] :is(.editor,.client-sheet,.kg-modal,.race-dialog) input[type=checkbox]{accent-color:var(--ink)}
+ :root[data-kira-theme^=glass] :is([data-slot=dialog-close],[data-slot=sheet-close]){background:var(--kg-field);color:var(--foreground);box-shadow:var(--kg-line);border-radius:50%;width:34px;height:34px;display:grid;place-items:center;align-self:start}
+ :root[data-kira-theme^=glass] .editor [data-slot=dialog-header],:root[data-kira-theme^=glass] .client-sheet [data-slot=sheet-header]{text-align:start;padding-inline-end:60px;background:transparent}
+ :root[data-kira-theme^=glass] .editor :is(.form-actions,.item-editor,.kg-relations,.k-uploads,.op-guests,.k-mail-note),:root[data-kira-theme^=glass] .client-sheet :is(.op-share,.panel,.note-card,.related-card,.kx-box){border-radius:19px;background:var(--kg-field);border-color:var(--line)}
+ :root[data-kira-theme^=glass] .editor .form-actions{border-radius:0;background:var(--kg-pop);backdrop-filter:blur(16px)}
+ :root[data-kira-theme^=glass] .editor .kg-relations>label{display:grid;grid-template-columns:minmax(105px,1fr) 3fr;gap:12px;align-items:center}
+ :root[data-kira-theme^=glass] .editor .kg-relations details label{align-items:center;gap:8px}
+ :root[data-kira-theme^=glass] .client-sheet .contact-grid>*{min-height:42px;align-items:center;padding:8px 13px}
+ :root[data-kira-theme^=glass] .drawer nav button{border-radius:16px;margin-block:2px}
+ :root[data-kira-theme^=glass] .drawer nav button[aria-current]{background:var(--kg-selected);color:var(--kg-on);box-shadow:var(--kg-line)}
+ :root[data-kira-theme^=glass] body:has(.kx-public){background:var(--kg-bg) fixed}
+ :root[data-kira-theme^=glass] .kx-public :is(.kx-pstats,.kx-delivery,header button){background:var(--kg-pane);box-shadow:var(--kg-line);border-radius:25px;backdrop-filter:var(--kg-layer)}
+ :root[data-kira-theme^=glass] .kx-public .kx-welcome{background:linear-gradient(135deg,#12223e,#28466a);border-radius:27px}
+ :root[data-kira-theme^=glass] .kx-welcome:before{filter:hue-rotate(212deg) saturate(.74)}
+ :root[data-kira-theme=glass-night] .kx-public header img{filter:brightness(0) invert(1)}
+ :root[data-kira-theme^=glass] .gate-glass{background:var(--kg-bg);--ink:var(--foreground);--smoke:var(--text-muted)}
+ :root[data-kira-theme^=glass] .gate-glass .gate-form{background:var(--kg-material);box-shadow:var(--kg-line);border-radius:32px;padding:clamp(20px,2.5vw,36px);width:min(100%,490px);backdrop-filter:var(--kg-layer)}
+ :root[data-kira-theme^=glass] .gate-glass :is(.gate-alt button,.gate-between button,.try,.gate-form em,.gate-form>.folio,.gate-foot,.gate-form .entry,.gate-form .entry input,.gate-form form>button[type=button]){color:var(--foreground)}
+ :root[data-kira-theme^=glass] .gate-glass .entry{border:1px solid var(--glass-edge);background:var(--kg-field);border-radius:19px}
+ :root[data-kira-theme^=glass] .gate-glass .poster{background:linear-gradient(145deg,#244576,#122039);color:#fff;--smoke:#dae7ff;box-shadow:var(--kg-line)}
+ :root[data-kira-theme=glass] .gate-glass .wordmark img{filter:brightness(0)}
+ :root[data-kira-theme^=glass] .gate-glass .entry input{color-scheme:inherit}
+ :root[data-kira-theme^=glass] .gate-glass .entry:focus-within{outline:2px solid var(--ink);box-shadow:none}
+ :root[data-kira-theme^=glass] .gate-glass .gate-submit{color:var(--kg-on);background:var(--kg-selected)}
+}
+@media screen and (max-width:1100px){
+ :root[data-kira-theme^=glass] .studio .section-nav button{padding-inline:12px;font-size:13px}
+ :root[data-kira-theme^=glass] .studio :is(.overview-nav,.toolbar){flex-wrap:wrap}
+ :root[data-kira-theme^=glass] .studio .kanban-column{flex-shrink:0}
+}
+@media screen and (max-width:760px){
+ :root[data-kira-theme^=glass] .studio .desk .work-area{padding-inline:13px;padding-bottom:calc(34px + env(safe-area-inset-bottom))}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.heading,.kc-heading){gap:10px;margin:4px 0 15px}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.heading,.kc-heading) h1{font-size:24px}
+ :root[data-kira-theme^=glass] .studio .work-area .heading p{font-size:12px}
+ :root[data-kira-theme^=glass] .studio .heading .primary{min-height:40px;font-size:13px;padding-inline:12px}
+ :root[data-kira-theme^=glass] .studio :is(.op-calendar,.k-board,.op-board,.project-grid,.kx-hub,.kx-main,.kx-stats,.metrics,.insights-grid){gap:11px}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.kx-box,.kx-stat,.k-list:not(.compact),.dash-tasks.my-tasks,.panel.op-month,.panel.op-agenda){border-radius:20px;padding:14px}
+ :root[data-kira-theme^=glass] .studio .work-area .op-days{gap:3px}
+ :root[data-kira-theme^=glass] .studio .work-area .op-days>:is(button,strong){padding-inline:3px;border-radius:10px}
+ :root[data-kira-theme^=glass] .studio .work-area .op-days>strong{font-size:10px}
+ :root[data-kira-theme^=glass] .studio .work-area .op-month-head button{padding-inline:9px;font-size:12px;min-height:36px}
+ :root[data-kira-theme^=glass] .studio .k-list .k-item{padding:13px 1px}
+ :root[data-kira-theme^=glass] .studio .work-area .project-card{padding:18px}
+ :root[data-kira-theme^=glass] .studio .work-area .project-card>p{min-height:0}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.toolbar,.overview-nav){margin-bottom:14px;gap:9px}
+ :root[data-kira-theme^=glass] .studio .work-area .toolbar .search{flex-basis:100%;max-width:none;width:100%}
+ :root[data-kira-theme^=glass] .studio .work-area .toolbar .toolbar-main{justify-content:space-between;gap:7px}
+ :root[data-kira-theme^=glass] .studio .work-area .section-nav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-radius:22px;width:100%;padding:4px;margin-bottom:14px}
+ :root[data-kira-theme^=glass] .studio .work-area .overview-nav .section-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:0}
+ :root[data-kira-theme^=glass] .studio .work-area .overview-nav .section-nav button{grid-column:span 2}
+ :root[data-kira-theme^=glass] .studio .work-area .overview-nav .section-nav button:nth-child(n+4){grid-column:span 3}
+ :root[data-kira-theme^=glass] .studio .work-area :is(.section-nav,.layout-picker,.view-switch,.kx-buttons,.segment) button{flex:1;padding:7px 6px;font-size:12px;line-height:1.4;white-space:normal;text-align:center;min-height:38px}
+ :root[data-kira-theme^=glass] .studio .work-area .layout-picker{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;border-radius:21px}
+ :root[data-kira-theme^=glass] .studio .work-area .layout-picker button{font-size:11px;flex-direction:column;min-height:52px;padding-inline:2px;border-radius:16px;gap:4px}
+ :root[data-kira-theme^=glass] .studio .work-area .records tr{background:var(--kg-pane);border-radius:17px;border:1px solid var(--glass-edge-soft);margin-block:7px}
+ :root[data-kira-theme^=glass] .studio .work-area .records tbody{padding:2px 8px}
+ :root[data-kira-theme^=glass] .studio .work-area .records td{min-width:0;overflow-wrap:anywhere}
+ :root[data-kira-theme^=glass] .studio .work-area .records td.record-action{text-align:end}
+ :root[data-kira-theme^=glass] .studio .work-area .records [data-k-field="العضو"] .cell-sub{margin-inline-start:0;margin-top:4px}
+ :root[data-kira-theme^=glass] .editor .kg-relations>label{grid-template-columns:1fr;gap:3px}
+ :root[data-kira-theme^=glass] body :is(.drawer,.client-sheet,.editor,.kg-modal){border-radius:21px}
+ :root[data-kira-theme^=glass] .studio .work-area .kg-project{padding-inline:4px}
+ :root[data-kira-theme^=glass] .studio .work-area .op-month{padding-inline:9px}
+ :root[data-kira-theme^=glass] .studio .kg-links{padding-inline:3px;flex-wrap:wrap;justify-content:center;overflow:visible;gap:2px}
+ :root[data-kira-theme^=glass] .studio .kg-links button{padding-inline:2px;flex:1 1 22%;min-height:35px;height:auto;font-size:13px}
+ :root[data-kira-theme^=glass] .studio .kg-links:has(button:nth-child(6):last-child) button{flex-basis:30%}
+ :root[data-kira-theme^=glass] .studio .kg-links:has(button:nth-child(5):last-child) button{flex-basis:30%}
+ :root[data-kira-theme^=glass] .studio .kg-links:has(button:nth-child(4):last-child) button{flex-basis:22%}
+}
+@media screen and (max-width:380px){
+ :root[data-kira-theme^=glass] .studio .work-area .heading{flex-wrap:wrap}
+ :root[data-kira-theme^=glass] .studio .work-area .heading h1{font-size:22px}
+ :root[data-kira-theme^=glass] .studio .kg-links button{font-size:12px}
+ :root[data-kira-theme^=glass] .studio .work-area .kx-stat{padding:11px}
+ :root[data-kira-theme^=glass] .studio .work-area .section-nav button{padding-inline:5px;font-size:11px}
+}
+
+@media screen {
+ :root[data-kira-theme^=glass] .studio .work-area :is(.panel,.k-list,.kg-lower>section:before,.kx-box,.op-month,.op-day,.kg-board:before){backdrop-filter:none;-webkit-backdrop-filter:none}
+ :root[data-kira-theme^=glass] :is(.records tbody tr,.kg-list>button,.k-list .k-item){content-visibility:auto;contain-intrinsic-block-size:auto 62px}
+ :root[data-kira-theme^=glass] .studio .work-area .records tbody tr{content-visibility:visible}
+ .kc-layer{transform-origin:0 0}
+ .kc-surface:is(.panning,.wiring) .kc-layer,.kc-node.moving{will-change:transform}
+ .kc-surface.panning .kc-layer,.kc-node.moving .kg-avatar{pointer-events:none}
+ .kc-surface{contain:layout paint}
+}

@@ -1,3 +1,5 @@
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
+import {Avatar} from './profile';
 import { useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, UsersRound } from 'lucide-react';
 import { layouts, monthDays, groupByDay, type Layout } from '@/lib/dashboard';
@@ -16,7 +18,6 @@ import {
   Columns3,
   List,
   GripVertical,
-  UserRound,
   Flag,
   ChevronDown,
 } from 'lucide-react';
@@ -124,12 +125,12 @@ export function TaskRows({
             aria-checked={done}
             aria-label={
               (moderated
-                ? 'تسليم للمراجعة '
+                ? trUI('تسليم للمراجعة ')
                 : done
-                  ? 'إعادة فتح '
+                  ? trUI('إعادة فتح ')
                   : r.data.status === 'قيد المراجعة'
-                    ? 'اعتماد '
-                    : 'إتمام ') + r.data.title
+                    ? trUI('اعتماد ')
+                    : trUI('إتمام ')) + r.data.title
             }
             disabled={!allowed || (moderated && (done || r.data.status === 'قيد المراجعة'))}
             onClick={() => change(r, moderated ? 'قيد المراجعة' : done ? 'مفتوحة' : 'مكتملة')}
@@ -146,11 +147,11 @@ export function TaskRows({
               {urgent && !done && (
                 <span className="late">
                   <Flag size={12} />
-                  عاجلة
+                  {trUI("عاجلة")}
                 </span>
               )}
               <span>
-                <UserRound size={13} />
+                <Avatar email={r.owner} name={ownerName(r.owner)} size={19}/>
                 {ownerName(r.owner)}
               </span>
               {r.clientId && <span>{clientName(r.clientId)}</span>}
@@ -193,23 +194,23 @@ export function TaskRows({
           </div>
         )}
         <div className="k-item-end">
-          <span className={'k-due' + (late ? ' late' : '')} title="بتوقيت القاهرة">
+          <span className={'k-due' + (late ? ' late' : '')} title={trUI("بتوقيت القاهرة")}>
             <CalendarClock size={14} />
-            {late ? 'متأخرة · ' : ''}
-            {deadline(r, today)}
+            {late ? trUI('متأخرة · ') : ''}
+            {deadline(r,today).split(' · ').map(trUI).join(' · ')}
           </span>
           <label className="k-state">
-            <span>{r.data.status}</span>
+            <span>{trUI(r.data.status)}</span>
             {allowed && !(moderated && done) && (
               <>
                 <ChevronDown size={13} />
                 <select
-                  aria-label={'حالة ' + r.data.title}
+                  aria-label={trUI('حالة ') + r.data.title}
                   value={r.data.status}
                   onChange={(e) => change(r, e.target.value)}
                 >
                   {availableStates(admin, needsApproval(r), r.data.status).map((s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>{trUI(s)}</option>
                   ))}
                 </select>
               </>
@@ -222,7 +223,7 @@ export function TaskRows({
   if (!board)
     return (
       <div className={'k-list' + (compact ? ' compact' : '')}>
-        {sorted.length ? sorted.map(item) : <p className="k-empty">مفيش مهام للعرض هنا.</p>}
+        {sorted.length ? sorted.map(item) : <p className="k-empty">{trUI("مفيش مهام للعرض هنا.")}</p>}
       </div>
     );
   return (
@@ -233,7 +234,7 @@ export function TaskRows({
         const moving = drag ? sorted.find((r) => r.id === drag) : undefined;
         return (
           <section
-            aria-label={s}
+            aria-label={trUI(s)}
             key={s}
             className={'k-column' + (over === s ? ' over' : '')}
             data-state={i}
@@ -256,13 +257,13 @@ export function TaskRows({
             }}
           >
             <h3>
-              {s}
+              {trUI(s)}
               <b>{group.length}</b>
             </h3>
             {group.map(item)}
             {!group.length && (
               <p className="k-empty">
-                {moving && canDrop(moving, s) ? 'أفلت المهمة هنا' : 'لا توجد مهام'}
+                {moving && canDrop(moving, s) ? trUI('أفلت المهمة هنا') : trUI('لا توجد مهام')}
               </p>
             )}
           </section>
@@ -276,7 +277,7 @@ const viewNames = { list: 'قائمة', board: 'كانبان', month: 'تقوي�
 const icons = { list: List, board: Columns3, month: CalendarDays, groups: UsersRound };
 export function LayoutPicker({ control }: { control: LayoutControl }) {
   return (
-    <div className="layout-picker" role="group" aria-label="طريقة عرض المهام">
+    <div className="layout-picker" role="group" aria-label={trUI("طريقة عرض المهام")}>
       {layouts.map((value) => {
         const Icon = icons[value];
         return (
@@ -289,17 +290,17 @@ export function LayoutPicker({ control }: { control: LayoutControl }) {
             }}
           >
             <Icon size={16} />
-            {viewNames[value]}
+            {trUI(viewNames[value])}
           </button>
         );
       })}
     </div>
   );
 }
-const fmt = (n: number) => n.toLocaleString('ar-EG');
+const fmt = (n: number) => n.toLocaleString(uiLocale());
 const toDate = (date: string) => new Date(date + 'T12:00Z');
 function monthLabel(month: string) {
-  return toDate(month + '-01').toLocaleDateString('ar-EG', {
+  return toDate(month + '-01').toLocaleDateString(uiLocale(), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -329,24 +330,24 @@ function TaskMonth(props: TaskProps) {
   return (
     <div className="task-month">
       <div className="month-top">
-        <button aria-label="الشهر السابق" onClick={() => page(-1)}>
+        <button aria-label={trUI("الشهر السابق")} onClick={() => page(-1)}>
           <ChevronRight size={18} />
         </button>
         <strong>{monthLabel(month)}</strong>
-        <button aria-label="الشهر التالي" onClick={() => page(1)}>
+        <button aria-label={trUI("الشهر التالي")} onClick={() => page(1)}>
           <ChevronLeft size={18} />
         </button>
-        <button onClick={() => pick(today)}>اليوم</button>
+        <button onClick={() => pick(today)}>{trUI("اليوم")}</button>
         {days.has('') && (
           <button aria-pressed={undated} onClick={() => setUndated(!undated)}>
-            بدون موعد ({fmt(days.get('')!.length)})
+            {trUI("بدون موعد (")}{fmt(days.get('')!.length)})
           </button>
         )}
-        <small>{fmt(count)} في الشهر</small>
+        <small>{fmt(count)} {trUI("في الشهر")}</small>
       </div>
       <div className="month-grid">
         {['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'].map((label) => (
-          <span key={label}>{label}</span>
+          <span key={label}>{flowDir()==='ltr'?trUI(label).slice(0,3):label}</span>
         ))}
         {cells.map((d) => {
           const list = days.get(d) || [];
@@ -356,7 +357,7 @@ function TaskMonth(props: TaskProps) {
               data-faint={!d.startsWith(month)}
               aria-current={d === today ? 'date' : undefined}
               aria-pressed={selected === d}
-              aria-label={d + ' · عدد المهام ' + fmt(list.length)}
+              aria-label={d + trUI(' · عدد المهام ') + fmt(list.length)}
               onClick={() => pick(d)}
             >
               <span>{fmt(Number(d.slice(-2)))}</span>
@@ -373,8 +374,8 @@ function TaskMonth(props: TaskProps) {
       <div className="chosen-day">
         <strong>
           {undated
-            ? 'بدون موعد'
-            : toDate(cursor).toLocaleDateString('ar-EG', {
+            ? trUI('بدون موعد')
+            : toDate(cursor).toLocaleDateString(uiLocale(), {
                 weekday: 'long',
                 month: 'long',
                 day: 'numeric',
@@ -383,7 +384,7 @@ function TaskMonth(props: TaskProps) {
         </strong>
         {!!first.length && !days.has(selected) && (
           <button onClick={() => pick(first.find((d) => d >= cursor) || first[first.length - 1])}>
-            اذهب ليوم فيه مهام <ChevronLeft size={15} />
+            {trUI("اذهب ليوم فيه مهام")} <ChevronLeft size={15} />
           </button>
         )}
       </div>
@@ -405,10 +406,10 @@ function ByOwner(props: TaskProps) {
           <details key={owner} open>
             <summary>
               <ChevronDown size={16} />
-              <strong>{props.ownerName(owner) || 'بدون مسؤول'}</strong>
-              <progress max={list.length} value={done} aria-label="المهام المكتملة" />
+              <strong>{props.ownerName(owner) || trUI('بدون مسؤول')}</strong>
+              <progress max={list.length} value={done} aria-label={trUI("المهام المكتملة")} />
               <span>
-                اكتمل {fmt(done)} من {fmt(list.length)}
+                {trUI("اكتمل")} {fmt(done)} {trUI("من")} {fmt(list.length)}
               </span>
             </summary>
             <TaskRows {...props} list={list} />
@@ -419,7 +420,7 @@ function ByOwner(props: TaskProps) {
   );
 }
 export function TaskSurface({ layout, ...props }: TaskProps & { layout: Layout }) {
-  if (!props.list.length) return <p className="k-empty">لا توجد مهام مطابقة.</p>;
+  if (!props.list.length) return <p className="k-empty">{trUI("لا توجد مهام مطابقة.")}</p>;
   if (layout === 'month') return <TaskMonth {...props} />;
   if (layout === 'groups') return <ByOwner {...props} />;
   return <TaskRows {...props} board={layout === 'board'} />;
@@ -429,7 +430,7 @@ export function TasksView({ control, ...props }: TaskProps & { control: LayoutCo
     <div className="k-views">
       <div className="k-switch">
         <h2>
-          عدد المهام <small>{fmt(props.list.length)}</small>
+          {trUI("عدد المهام")} <small>{fmt(props.list.length)}</small>
         </h2>
         <LayoutPicker control={control} />
       </div>

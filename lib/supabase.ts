@@ -1,3 +1,5 @@
+import {flowErrors} from './workflow';
+import {lang} from './locale';
 import { createClient } from '@supabase/supabase-js';
 import { invitationCallback, inviteStatus, type InviteResult } from './invitations';
 import config from '../public-config.json';
@@ -13,12 +15,17 @@ export function acceptInviteSession(access?: string) {
   }
   return 'expired';
 }
-export const configured = !!url && !!key;
+// A preview is isolated from real sessions, even when another tab is signed in.
+export const previewMode = new URLSearchParams(location.search).get('preview') === '1' || import.meta.env.VITE_KIRA_PREVIEW === '1';
+export const configured = !previewMode && !!url && !!key;
 export const supabase = configured
   ? createClient(url, key, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     })
   : null;
+// The profile and position RPCs are installed together. Only cache a missing
+// RPC for this page session, never a permission error or a network failure.
+export const glassApi={profilesMissing:false,positionMissing:false};
 export async function readWorkspace() {
   if (!supabase) throw Error('قاعدة البيانات غير متصلة.');
   const { data, error } = await supabase.rpc('kira_workspace').abortSignal(AbortSignal.timeout(15000));
@@ -48,6 +55,8 @@ async function writeOnce(name: string, payload: unknown) {
 export const asset = (name: string) => import.meta.env.BASE_URL + name;
 
 export function problem(message: string) {
+  const flow=message.match(/^KIRA_FLOW_(LINK|CHILD|BLOCKED|REOPEN|CYCLE)$/)?.[1].toLowerCase() as keyof typeof flowErrors|undefined;
+  if(flow)return lang(flowErrors[flow][0],flowErrors[flow][1]);
   if (/fetch|timeout|network|abort|load failed/i.test(message))
     return 'تعذر الاتصال بخادم كيرا. راجع الاتصال وحاول مرة أخرى.';
   if (message === 'Invalid login credentials') return 'البريد أو كلمة المرور غير صحيحة.';

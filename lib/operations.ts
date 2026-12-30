@@ -49,7 +49,7 @@ export async function operation(action: string, payload: Record<string, unknown>
   return data;
 }
 export const localDate = (s: string) =>
-  new Date(s).toLocaleString('ar-EG', {
+  new Date(s).toLocaleString(document.documentElement.lang==='en'?'en-GB':'ar-EG', {
     timeZone: 'Africa/Cairo',
     month: 'short',
     day: 'numeric',

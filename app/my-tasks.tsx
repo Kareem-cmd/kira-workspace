@@ -1,3 +1,4 @@
+import { t as trUI, locale as uiLocale } from '@/lib/locale';
 import { useState, useRef } from 'react';
 import {
   Plus,
@@ -33,7 +34,7 @@ type Props = TaskScope & {
   create: (title: string) => Promise<void>;
   more: (title: string, onSaved: (assigned?: boolean) => void) => void;
 };
-const count = (n: number) => n.toLocaleString('ar-EG');
+const count = (n: number) => n.toLocaleString(uiLocale());
 export function MyTasks({
   filters,
   changeFilters,
@@ -135,17 +136,17 @@ export function MyTasks({
     }
   }
   return (
-    <section id="dashboard-tasks" aria-label="مساحة المهام" className="dash-tasks my-tasks">
+    <section id="dashboard-tasks" aria-label={trUI("مساحة المهام")} className="dash-tasks my-tasks">
       <div className="task-title">
         <h2>
-          المهام <span aria-live="polite">{count(list.length)}</span>
+          {trUI("المهام")} <span aria-live="polite">{count(list.length)}</span>
         </h2>
         <LayoutPicker control={control} />
         <div className="task-actions">
           {!adding && (
             <button className="quick-task" onClick={() => compose(true)}>
               <Plus size={16} />
-              مهمة سريعة
+              {trUI("مهمة سريعة")}
             </button>
           )}
           <button
@@ -154,7 +155,7 @@ export function MyTasks({
             onClick={() => more(title.trim(), revealTask)}
           >
             <UserRoundPlus size={16} />
-            {admin ? 'إسناد مهمة' : 'مهمة بتفاصيل'}
+            {admin ? trUI('إسناد مهمة') : trUI('مهمة بتفاصيل')}
           </button>
         </div>
       </div>
@@ -165,19 +166,19 @@ export function MyTasks({
             type="search"
             value={filters.query}
             onChange={(e) => change({ query: e.target.value })}
-            aria-label="بحث في المهام"
-            placeholder="ابحث عن مهمة…"
+            aria-label={trUI("بحث في المهام")}
+            placeholder={trUI("ابحث عن مهمة…")}
           />
         </label>
         <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
           <SlidersHorizontal size={15} />
-          تصفية {active.length ? count(active.length) : ''}
+          {trUI("تصفية")} {active.length ? count(active.length) : ''}
         </button>
         {active.map(({ key, values, label }) => (
           <button
             className="filter-tag"
             key={key}
-            aria-label={'إلغاء فلتر ' + label}
+            aria-label={trUI('إلغاء فلتر ') + label}
             onClick={() => change({ [key]: '' })}
           >
             {values.find(([v]) => filters[key] === v)?.[1] || label} <X size={13} />
@@ -185,26 +186,26 @@ export function MyTasks({
         ))}
         {!!(active.length || filters.query) && (
           <button className="clear-tasks" onClick={clear}>
-            مسح الفلاتر
+            {trUI("مسح الفلاتر")}
           </button>
         )}
         <button className="all-tasks" onClick={all}>
-          صفحة المهام <ArrowUpLeft size={15} />
+          {trUI("صفحة المهام")} <ArrowUpLeft size={15} />
         </button>
       </div>
       {expanded && (
         <div className="task-options">
           {choices.map(({ key, label, values }) => (
             <label key={key}>
-              {label}
+              {trUI(label)}
               <select
-                aria-label={'تصفية المهام حسب ' + label}
+                aria-label={trUI('تصفية المهام حسب ') + label}
                 value={filters[key]}
                 onChange={(e) => change({ [key]: e.target.value })}
               >
                 {values.map(([v, t]) => (
                   <option key={v} value={v}>
-                    {t}
+                    {v && v!=='none' && (key==='client'||key==='project') ? t : trUI(t)}
                   </option>
                 ))}
               </select>
@@ -225,8 +226,8 @@ export function MyTasks({
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !saving) compose(false);
             }}
-            aria-label="عنوان مهمة اليوم"
-            placeholder="أضف لنفسك مهمة سريعة لليوم…"
+            aria-label={trUI("عنوان مهمة اليوم")}
+            placeholder={trUI("أضف لنفسك مهمة سريعة لليوم…")}
             maxLength={250}
             required
             value={title}
@@ -238,7 +239,7 @@ export function MyTasks({
           />
           <button className="primary" disabled={busy || saving || !title.trim()} type="submit">
             <Plus size={17} />
-            {saving ? 'حفظ…' : 'إضافة'}
+            {saving ? trUI('حفظ…') : trUI('إضافة')}
           </button>
           <button
             className="secondary"
@@ -246,13 +247,13 @@ export function MyTasks({
             disabled={busy || saving}
             onClick={() => compose(false)}
           >
-            إلغاء
+            {trUI("إلغاء")}
           </button>
         </form>
       )}
       {error && (
         <p role="alert" className="late">
-          {error}
+          {trUI(error)}
         </p>
       )}
 
@@ -275,7 +276,7 @@ export function MyTasks({
           />
           {byList && list.length > 6 && (
             <button className="slab-link" onClick={() => setLimit(limit < list.length ? limit + 12 : 6)}>
-              {limit < list.length ? 'عرض المزيد (' + count(list.length - limit) + ')' : 'عرض أقل'}
+              {limit < list.length ? trUI('عرض المزيد (') + count(list.length - limit) + ')' : trUI('عرض أقل')}
               <ChevronDown size={15} />
             </button>
           )}
@@ -285,14 +286,14 @@ export function MyTasks({
           {active.length || filters.query ? (
             <>
               <Search size={22} />
-              مفيش مهام مطابقة للفلاتر.
+              {trUI("مفيش مهام مطابقة للفلاتر.")}
               <button className="text-button" onClick={clear}>
-                عرض كل المهام
+                {trUI("عرض كل المهام")}
               </button>
             </>
           ) : (
             <>
-              <CheckCheck size={23} /> مفيش مهام هنا حاليًا. تقدر تضيف مهمة سريعة.
+              <CheckCheck size={23} /> {trUI("مفيش مهام هنا حاليًا. تقدر تضيف مهمة سريعة.")}
             </>
           )}
         </div>

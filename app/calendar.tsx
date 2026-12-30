@@ -1,3 +1,4 @@
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, CalendarPlus, CalendarDays, Video, Clock3 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -25,7 +26,7 @@ const monthShift = (date: string, i: number) => {
   return key(v);
 };
 const label = (date: string, monthOnly = false) =>
-  dt(date).toLocaleDateString('ar-EG', {
+  dt(date).toLocaleDateString(uiLocale(), {
     month: 'long',
     ...(monthOnly
       ? { year: 'numeric' as const }
@@ -81,14 +82,14 @@ export function Calendar({
         date: String(r.data.due),
         time: r.data.dueTime || '',
         label:
-          (
+          trUI((
             { task: 'مهمة', project: 'مشروع', document: 'فاتورة', deal: 'متابعة' } as Record<
               string,
               string
             >
-          )[r.kind] +
+          )[r.kind]) +
           ' · ' +
-          (r.data.status || r.data.stage),
+          trUI(r.data.status || r.data.stage),
         title: r.data.title,
         kind: r.kind,
         onClick: () => open(r),
@@ -104,21 +105,21 @@ export function Calendar({
     <div className="op-calendar">
       <section className="panel op-month">
         <div className="op-month-head">
-          <button aria-label="الشهر السابق" onClick={() => setDay(monthShift(selected, -1))}>
+          <button aria-label={trUI("الشهر السابق")} onClick={() => setDay(monthShift(selected, -1))}>
             <ChevronRight size={17} />
           </button>
           <strong>{label(start, true)}</strong>
-          <button aria-label="الشهر التالي" onClick={() => setDay(monthShift(selected, 1))}>
+          <button aria-label={trUI("الشهر التالي")} onClick={() => setDay(monthShift(selected, 1))}>
             <ChevronLeft size={17} />
           </button>
-          <button onClick={() => setDay(day())}>اليوم</button>
+          <button onClick={() => setDay(day())}>{trUI("اليوم")}</button>
           <button aria-pressed={mine} onClick={() => only(!mine)}>
-            مواعيدي
+            {trUI("مواعيدي")}
           </button>
         </div>
         <div className="op-days">
           {['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map((s) => (
-            <strong key={s}>{s}</strong>
+            <strong key={s}>{trUI(s)}</strong>
           ))}
           {Array.from({ length: 42 }, (_, i) => {
             const date = shift(first, i),
@@ -127,7 +128,7 @@ export function Calendar({
               <button
                 key={date}
                 data-out={date.slice(0, 7) !== start.slice(0, 7)}
-                aria-label={date + ' · ' + items.length + ' مواعيد'}
+                aria-label={date + ' · ' + items.length + trUI(' مواعيد')}
                 aria-pressed={date === selected}
                 aria-current={date === day() ? 'date' : undefined}
                 onClick={() => setDay(date)}
@@ -145,13 +146,13 @@ export function Calendar({
           })}
         </div>
         <div className="op-key">
-          <span>تسليمات ومتابعات</span>
-          <span>اجتماعات</span>
-          <span>فواتير مستحقة</span>
+          <span>{trUI("تسليمات ومتابعات")}</span>
+          <span>{trUI("اجتماعات")}</span>
+          <span>{trUI("فواتير مستحقة")}</span>
         </div>
       </section>
       <section className="panel op-agenda">
-        <small>بتوقيت القاهرة</small>
+        <small>{trUI("بتوقيت القاهرة")}</small>
         <h2>{label(selected)}</h2>
         <button
           className="primary"
@@ -167,19 +168,19 @@ export function Calendar({
             })
           }
         >
-          <CalendarPlus size={16} /> اجتماع جديد
+          <CalendarPlus size={16} /> {trUI("اجتماع جديد")}
         </button>
-        {!list.length && <p className="op-empty">مفيش مواعيد في اليوم ده.</p>}
+        {!list.length && <p className="op-empty">{trUI("مفيش مواعيد في اليوم ده.")}</p>}
         {list.map((e) => (
           <button key={e.id} className="op-event" onClick={e.onClick} data-kind={e.kind}>
             <span>
               {e.kind === 'meeting' ? <Video size={15} /> : <CalendarDays size={15} />}
-              {e.label}
+              {trUI(e.label)}
             </span>
             <strong>{e.title}</strong>
             <small>
               <Clock3 size={13} />
-              {e.time || 'طوال اليوم'}
+              {e.time || trUI('طوال اليوم')}
             </small>
           </button>
         ))}
@@ -228,7 +229,7 @@ function MeetingForm({
     try {
       await act(remove ? 'cancel' : 'meeting', { ...meeting, text: meeting.title });
       changed(meeting.date.slice(0, 10));
-      toast.success(remove ? 'تم إلغاء الاجتماع' : 'اتحفظ الاجتماع في التقويم');
+      toast.success(trUI(remove ? 'تم إلغاء الاجتماع' : 'اتحفظ الاجتماع في التقويم'));
       close();
     } catch (e: any) {
       setError(e.message);
@@ -238,10 +239,10 @@ function MeetingForm({
   }
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && close()}>
-      <DialogContent dir="rtl" className="editor op-meeting">
+      <DialogContent dir={flowDir()} className="editor op-meeting">
         <DialogHeader>
-          <DialogTitle>{current.id ? 'تفاصيل الاجتماع' : 'اجتماع جديد'}</DialogTitle>
-          <DialogDescription>بتوقيت القاهرة · الإشعارات داخل كيرا للحاضرين فقط</DialogDescription>
+          <DialogTitle>{current.id ? trUI('تفاصيل الاجتماع') : trUI('اجتماع جديد')}</DialogTitle>
+          <DialogDescription>{trUI("بتوقيت القاهرة · الإشعارات داخل كيرا للحاضرين فقط")}</DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -250,25 +251,25 @@ function MeetingForm({
           }}
         >
           <fieldset disabled={!can || busy} className="form-grid">
-            <Field label="اسم الاجتماع" wide>
+            <Field label={trUI("اسم الاجتماع")} wide>
               <input
-                aria-label="اسم الاجتماع"
+                aria-label={trUI("اسم الاجتماع")}
                 value={meeting.title}
                 required
                 maxLength={170}
                 onChange={(e) => update({ ...meeting, title: e.target.value })}
               />
             </Field>
-            <Field label="التاريخ والوقت">
+            <Field label={trUI("التاريخ والوقت")}>
               <input
-                aria-label="تاريخ الاجتماع"
+                aria-label={trUI("تاريخ الاجتماع")}
                 type="datetime-local"
                 value={meeting.date}
                 required
                 onChange={(e) => update({ ...meeting, date: e.target.value })}
               />
             </Field>
-            <Field label="المدة بالدقائق">
+            <Field label={trUI("المدة بالدقائق")}>
               <input
                 type="number"
                 min={5}
@@ -279,7 +280,7 @@ function MeetingForm({
               />
             </Field>
             <div className="wide op-guests">
-              <b>الحاضرون</b>
+              <b>{trUI("الحاضرون")}</b>
               {members
                 .filter((m) => m.active)
                 .map((m) => (
@@ -301,7 +302,7 @@ function MeetingForm({
                   </label>
                 ))}
             </div>
-            <Field label="ملاحظات أو رابط الاجتماع" wide>
+            <Field label={trUI("ملاحظات أو رابط الاجتماع")} wide>
               <textarea
                 rows={3}
                 maxLength={2000}
@@ -312,17 +313,17 @@ function MeetingForm({
           </fieldset>
           {error && (
             <p role="alert" className="late">
-              {error}
+              {trUI(error)}
             </p>
           )}
           <div className="form-actions">
             {can && (
               <button className="primary" disabled={busy || cancel}>
-                حفظ الاجتماع
+                {trUI("حفظ الاجتماع")}
               </button>
             )}
             <button className="secondary" type="button" disabled={busy} onClick={close}>
-              إغلاق
+              {trUI("إغلاق")}
             </button>
             {current.id && can && (
               <button
@@ -331,7 +332,7 @@ function MeetingForm({
                 disabled={busy}
                 onClick={() => (cancel ? void submit(true) : confirm(true))}
               >
-                {cancel ? 'تأكيد إلغاء الاجتماع' : 'إلغاء الاجتماع'}
+                {cancel ? trUI('تأكيد إلغاء الاجتماع') : trUI('إلغاء الاجتماع')}
               </button>
             )}
           </div>

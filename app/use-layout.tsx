@@ -1,3 +1,4 @@
+import { t as trUI } from '@/lib/locale';
 import { useRef, useState } from 'react';
 import { preferences, type Preferences } from '@/lib/dashboard';
 import { supabase } from '@/lib/supabase';
@@ -39,7 +40,7 @@ export function useLayout(userId: string | undefined, saved: unknown) {
       } catch {
         if (current.current === next)
           toast.error(
-            'تعذّر مزامنة شكل اللوحة مع حسابك. اختياراتك شغالة هنا، جرّب الحفظ تاني بعد رجوع الاتصال.',
+            trUI('تعذّر مزامنة شكل اللوحة مع حسابك. اختياراتك شغالة هنا، جرّب الحفظ تاني بعد رجوع الاتصال.'),
           );
       }
     });

@@ -1,3 +1,6 @@
+import { t as trUI, direction as flowDir, useLanguage as useUiLanguage } from '@/lib/locale';
+import { Language } from './language';
+import {previewMode} from '@/lib/supabase';
 import { lazy, Suspense, useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { ArrowLeft, Mail, Eye, EyeOff, KeyRound, RefreshCw, Play, ShieldCheck } from 'lucide-react';
@@ -13,7 +16,14 @@ import { checkNewPassword } from '@/lib/password';
 import studioLogo from './black/studio.png';
 import { KiraWing } from './kira-wing';
 import { readTheme } from '@/lib/theme';
-import { createTour } from '@/lib/tour';
+const Tour = lazy(async () => {
+  const [{createTour}, {default: TourWorkspace}] = await Promise.all([import('@/lib/tour'),import('./workspace')]);
+  function TourView({exit}:{exit:()=>void}) {
+    const [store] = useState(createTour);
+    return <TourWorkspace store={store} exitTour={exit}/>;
+  }
+  return {default:TourView};
+});
 const Sculpture = lazy(() => import('./sculpture'));
 const Workspace = lazy(() => import('./workspace'));
 const titles = {
@@ -28,10 +38,6 @@ const descriptions = {
   reset: 'هنبعت لك رابط الاستعادة على بريدك.',
   update: 'اختار عبارة طويلة وفريدة لحسابك.',
 };
-function Tour({ exit }: { exit: () => void }) {
-  const [store] = useState(createTour);
-  return <Workspace store={store} exitTour={exit} />;
-}
 
 const pendingKey = 'kira-invite-pending';
 function pendingInvite() {
@@ -48,6 +54,7 @@ function rememberInvite(id: string) {
   } catch {}
 }
 export default function App() {
+  useUiLanguage();
   const [invited, setInvited] = useState('');
   const [session, setSession] = useState<Session | null>(null),
     [loading, setLoading] = useState(true),
@@ -65,7 +72,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [loading]);
   const [show, setShow] = useState(false),
-    [tour, setTour] = useState(false),
+    [tour, setTour] = useState(previewMode),
     [status, setStatus] = useState<'checking' | 'ok' | 'down'>('checking'),
     [attempt, retry] = useState(0);
   useEffect(() => {
@@ -127,7 +134,7 @@ export default function App() {
       }
       if (!s && callback === 'expired') {
         setError(
-          'الرابط انتهى أو اتستخدم قبل كده. اطلب دعوة جديدة من المدير، أو استخدم «نسيت كلمة المرور؟» لو حسابك اتفعّل.',
+          trUI('الرابط انتهى أو اتستخدم قبل كده. اطلب دعوة جديدة من المدير، أو استخدم «نسيت كلمة المرور؟» لو حسابك اتفعّل.'),
         );
       }
       if (s) {
@@ -167,19 +174,19 @@ export default function App() {
           current.data.session?.user.id !== session.user.id ||
           (invited && session.user.id !== invited)
         )
-          throw Error('اتغيّر الحساب المفتوح. افتح رابط الدعوة من جديد.');
+          throw Error(trUI('اتغيّر الحساب المفتوح. افتح رابط الدعوة من جديد.'));
         result = await supabase.auth.updateUser({ password });
       } else result = await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
       setPassword('');
       setShow(false);
       if (mode === 'signup')
-        setNotice('راجع بريدك لتأكيد الحساب. الوصول لمساحة كيرا متاح للأعضاء المضافين فقط.');
-      if (mode === 'reset') setNotice('لو الحساب متاح، هيوصلك رابط استعادة كلمة المرور.');
+        setNotice(trUI('راجع بريدك لتأكيد الحساب. الوصول لمساحة كيرا متاح للأعضاء المضافين فقط.'));
+      if (mode === 'reset') setNotice(trUI('لو الحساب متاح، هيوصلك رابط استعادة كلمة المرور.'));
       if (mode === 'update') {
         rememberInvite('');
         setInvited('');
-        setNotice('تم تحديث كلمة المرور.');
+        setNotice(trUI('تم تحديث كلمة المرور.'));
         setMode('login');
       }
     } catch (e: any) {
@@ -190,13 +197,19 @@ export default function App() {
     }
   }
 
-  const black = readTheme() === 'black';
+  const theme=readTheme(),black=theme==='black';
+  const glass=theme.startsWith('glass');
+  useEffect(()=>{
+    if(!glass||tour||session&&mode!=='update')return;
+    document.documentElement.dataset.kiraTheme=theme;
+    return ()=>{if(document.documentElement.dataset.kiraTheme===theme)delete document.documentElement.dataset.kiraTheme};
+  },[theme,glass,tour,session,mode]);
   const boot = black ? 'boot gate-black' : 'boot';
   const logo = black ? studioLogo : asset('kira-logo.webp');
   const wait = (
     <div className={boot}>
-      <img src={logo} alt="كيرا" />
-      جارٍ فتح مساحة العمل…
+      <img src={logo} alt={trUI("كيرا")} />
+      {trUI("جارٍ فتح مساحة العمل…")}
     </div>
   );
   if (loading)
@@ -204,16 +217,16 @@ export default function App() {
       wait
     ) : (
       <div className={boot} role="status">
-        <img src={logo} alt="كيرا" />
-        <p>فتح الحساب أخد وقت أطول من المعتاد.</p>
+        <img src={logo} alt={trUI("كيرا")} />
+        <p>{trUI("فتح الحساب أخد وقت أطول من المعتاد.")}</p>
         <p>
           {status === 'down'
-            ? 'تعذر الوصول للخادم. هنكمل المحاولة تلقائيًا.'
-            : 'جارٍ استعادة جلسة الدخول…'}
+            ? trUI('تعذر الوصول للخادم. هنكمل المحاولة تلقائيًا.')
+            : trUI('جارٍ استعادة جلسة الدخول…')}
         </p>
         <button className="primary" onClick={() => location.reload()}>
           <RefreshCw size={16} />
-          إعادة المحاولة
+          {trUI("إعادة المحاولة")}
         </button>
       </div>
     );
@@ -233,6 +246,12 @@ export default function App() {
         <Tour exit={() => setTour(false)} />
       </Suspense>
     );
+  if(previewMode) return <main className="kx-tour-end">
+    <Language/><img src={logo} alt="Kira"/>
+    <h1>{flowDir()==='rtl'?'انتهت المعاينة':'Preview ended'}</h1>
+    <p>{flowDir()==='rtl'?'التغييرات التجريبية ما اتحفظتش. تقدر تبدأ جولة جديدة في أي وقت.':'Sample changes were discarded. You can start a fresh tour at any time.'}</p>
+    <button className="primary" onClick={()=>setTour(true)}>{flowDir()==='rtl'?'ابدأ جولة جديدة':'Restart preview'}</button>
+  </main>;
   function switchTo(next: typeof mode) {
     if (busy) return;
     setMode(next);
@@ -242,23 +261,24 @@ export default function App() {
     setPassword('');
   }
   return (
-    <main className={black ? 'gateway gate-black' : 'gateway'}>
+    <main className={black ? 'gateway gate-black' : glass?'gateway gate-glass':'gateway'}>
       <div className="gate-bar" dir="ltr">
         <div className="wordmark">
           <img src={logo} alt="Kira" />
           <span>WORKSPACE</span>
         </div>
-        <div dir="rtl" className={'health ' + status} aria-live="polite">
+        <Language />
+        <div dir={flowDir()} className={'health ' + status} aria-live="polite">
           <i />
           {!configured
-            ? 'لم يتم الربط'
+            ? trUI('لم يتم الربط')
             : session || status === 'ok'
-              ? 'الخادم متصل'
+              ? trUI('الخادم متصل')
               : status === 'checking'
-                ? 'جارٍ فحص الاتصال'
-                : 'تعذّر الاتصال، هنعيد الفحص تلقائيًا'}
+                ? trUI('جارٍ فحص الاتصال')
+                : trUI('تعذّر الاتصال، هنعيد الفحص تلقائيًا')}
           {status === 'down' && (
-            <button type="button" onClick={() => retry((n) => n + 1)} aria-label="إعادة فحص الاتصال">
+            <button type="button" onClick={() => retry((n) => n + 1)} aria-label={trUI("إعادة فحص الاتصال")}>
               <RefreshCw size={15} />
             </button>
           )}
@@ -270,22 +290,22 @@ export default function App() {
             <b /> KIRA STUDIO
           </span>
           <h1>
-            {invited ? 'أهلًا بيك في كيرا' : titles[mode]}
+            {invited ? trUI('أهلًا بيك في كيرا') : trUI(titles[mode])}
             <em>.</em>
           </h1>
           <p>
             {invited ? (
               <>
-                اختار كلمة مرور لحسابك <bdi>{session?.user.email}</bdi> وهتدخل مساحة الفريق مباشرة.
+                {trUI("اختار كلمة مرور لحسابك")} <bdi>{session?.user.email}</bdi> {trUI("وهتدخل مساحة الفريق مباشرة.")}
               </>
             ) : (
-              descriptions[mode]
+              trUI(descriptions[mode])
             )}
           </p>
           <form onSubmit={submit}>
             {mode !== 'update' && (
               <label>
-                البريد الإلكتروني
+                {trUI("البريد الإلكتروني")}
                 <span className="entry">
                   <Mail size={18} />
                   <input
@@ -303,10 +323,10 @@ export default function App() {
             {mode !== 'reset' && (
               <div>
                 <div className="gate-between">
-                  <label htmlFor="kira-pass">كلمة المرور</label>
+                  <label htmlFor="kira-pass">{trUI("كلمة المرور")}</label>
                   {mode === 'login' && (
                     <button type="button" onClick={() => switchTo('reset')}>
-                      نسيت كلمة المرور؟
+                      {trUI("نسيت كلمة المرور؟")}
                     </button>
                   )}
                 </div>
@@ -325,7 +345,7 @@ export default function App() {
                   />
                   <button
                     type="button"
-                    aria-label={show ? 'إخفاء كلمة المرور' : 'عرض كلمة المرور'}
+                    aria-label={show ? trUI('إخفاء كلمة المرور') : trUI('عرض كلمة المرور')}
                     onClick={() => setShow((s) => !s)}
                   >
                     {show ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -335,35 +355,34 @@ export default function App() {
             )}
             {(mode === 'signup' || mode === 'update') && (
               <small className="text-sm leading-relaxed">
-                ١٢ حرفًا على الأقل. عند الحفظ نرسل أول ٥ رموز من بصمة كلمة المرور فقط إلى Pwned Passwords
-                لفحص التسريبات.
+                {trUI("١٢ حرفًا على الأقل. عند الحفظ نرسل أول ٥ رموز من بصمة كلمة المرور فقط إلى Pwned Passwords لفحص التسريبات.")}
               </small>
             )}
             {error && (
               <div className="gate-error" role="alert">
-                {error}
+                {trUI(error)}
               </div>
             )}
-            {notice && <p role="status">{notice}</p>}
+            {notice && <p role="status">{trUI(notice)}</p>}
             <button disabled={busy || !configured} className="gate-submit">
               {busy
-                ? 'جارٍ المتابعة…'
+                ? trUI('جارٍ المتابعة…')
                 : mode === 'signup'
-                  ? 'إنشاء الحساب'
+                  ? trUI('إنشاء الحساب')
                   : mode === 'reset'
-                    ? 'إرسال رابط الاستعادة'
+                    ? trUI('إرسال رابط الاستعادة')
                     : mode === 'update'
                       ? invited
-                        ? 'حفظ كلمة المرور والدخول'
-                        : 'حفظ كلمة المرور'
-                      : 'تسجيل الدخول'}
+                        ? trUI('حفظ كلمة المرور والدخول')
+                        : trUI('حفظ كلمة المرور')
+                      : trUI('تسجيل الدخول')}
               <ArrowLeft size={19} />
             </button>
             {mode === 'login' ? (
               <div className="gate-alt">
-                أول مرة هنا؟{' '}
+                {trUI("أول مرة هنا؟")}{' '}
                 <button type="button" onClick={() => switchTo('signup')}>
-                  إنشاء حساب للفريق
+                  {trUI("إنشاء حساب للفريق")}
                 </button>
               </div>
             ) : mode === 'update' ? (
@@ -372,14 +391,14 @@ export default function App() {
                 disabled={busy}
                 onClick={async () => {
                   const result = await supabase?.auth.signOut({ scope: 'local' });
-                  if (result?.error) setError('تعذر تسجيل الخروج. حاول مرة أخرى.');
+                  if (result?.error) setError(trUI('تعذر تسجيل الخروج. حاول مرة أخرى.'));
                 }}
               >
-                تسجيل الخروج
+                {trUI("تسجيل الخروج")}
               </button>
             ) : (
               <button type="button" onClick={() => switchTo('login')}>
-                العودة لتسجيل الدخول
+                {trUI("العودة لتسجيل الدخول")}
               </button>
             )}
           </form>
@@ -394,7 +413,7 @@ export default function App() {
               }}
             >
               <Play size={15} />
-              جولة تفاعلية <span>بيانات تجريبية فقط</span>
+              {trUI("جولة تفاعلية")} <span>{trUI("بيانات تجريبية فقط")}</span>
               <ArrowLeft size={16} />
             </button>
           )}
@@ -418,8 +437,8 @@ export default function App() {
               KIRA / CRM
             </span>
             <div>
-              <h2>من أول فكرة لحد التسليم.</h2>
-              <p>عملاء كيرا، مبيعاتك، وشغل الفريق في مكان واحد.</p>
+              <h2>{trUI("من أول فكرة لحد التسليم.")}</h2>
+              <p>{trUI("عملاء كيرا، مبيعاتك، وشغل الفريق في مكان واحد.")}</p>
             </div>
           </div>
         </div>
@@ -427,7 +446,7 @@ export default function App() {
       <div className="gate-foot">
         <span>
           <ShieldCheck size={15} />
-          بيانات الشركة متاحة للأعضاء المصرّح لهم فقط
+          {trUI("بيانات الشركة متاحة للأعضاء المصرّح لهم فقط")}
         </span>
         <span dir="ltr">KIRA STUDIO © {new Date().getFullYear()}</span>
       </div>

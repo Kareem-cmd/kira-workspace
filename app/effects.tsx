@@ -1,3 +1,4 @@
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Volume2,
@@ -85,16 +86,16 @@ export function Controls({ children }: { children: React.ReactNode }) {
       <button
         className="round fx-open"
         data-silent
-        aria-label="تفضيلات العرض والصوت"
-        title="تفضيلات العرض والصوت"
+        aria-label={trUI("تفضيلات العرض والصوت")}
+        title={trUI("تفضيلات العرض والصوت")}
         onClick={() => set(true)}
       >
         <SlidersHorizontal size={18} />
       </button>
       <Dialog open={open} onOpenChange={set}>
-        <DialogContent dir="rtl" className="race-dialog fx-dialog">
-          <DialogTitle>تفضيلات العرض والصوت</DialogTitle>
-          <DialogDescription>اختياراتك محفوظة على الجهاز ده.</DialogDescription>
+        <DialogContent dir={flowDir()} className="race-dialog fx-dialog">
+          <DialogTitle>{trUI("تفضيلات العرض والصوت")}</DialogTitle>
+          <DialogDescription>{trUI("اختياراتك محفوظة على الجهاز ده.")}</DialogDescription>
           {children}
           <div className="fx-volume">
             <button
@@ -106,7 +107,7 @@ export function Controls({ children }: { children: React.ReactNode }) {
               }}
             >
               {v ? <Volume2 size={17} /> : <VolumeX size={17} />}
-              {v ? 'كتم الصوت' : 'تشغيل الصوت'}
+              {v ? trUI('كتم الصوت') : trUI('تشغيل الصوت')}
             </button>
             <b>{v}%</b>
           </div>
@@ -116,7 +117,7 @@ export function Controls({ children }: { children: React.ReactNode }) {
             min={0}
             max={100}
             step={1}
-            aria-label="مستوى الصوت"
+            aria-label={trUI("مستوى الصوت")}
             value={v}
             onChange={(e) => volume(+e.target.value)}
             onPointerUp={() => cue('pop')}
@@ -124,11 +125,11 @@ export function Controls({ children }: { children: React.ReactNode }) {
           />
           <button data-silent disabled={!v} className="text-button" onClick={() => cue('win')}>
             <PartyPopper size={16} />
-            جرّب صوت الإنجاز
+            {trUI("جرّب صوت الإنجاز")}
           </button>
           <label className="fx-calm">
             <input type="checkbox" checked={calm} onChange={(e) => reduce(e.target.checked)} />
-            تقليل الحركة والاحتفالات
+            {trUI("تقليل الحركة والاحتفالات")}
           </label>
           <label className="fx-calm">
             <input
@@ -139,10 +140,10 @@ export function Controls({ children }: { children: React.ReactNode }) {
                 keep('show-tips', e.target.checked ? '1' : '0');
               }}
             />
-            رسائل التحفيز عند فتح الأقسام
+            {trUI("رسائل التحفيز عند فتح الأقسام")}
           </label>
           <button className="primary" onClick={() => set(false)}>
-            تم
+            {trUI("تم")}
           </button>
         </DialogContent>
       </Dialog>
@@ -181,7 +182,7 @@ export function Count({
     return () => cancelAnimationFrame(frame);
   }, [value]);
   const format = (n: number) =>
-    currency ? money(n, currency) : arabic ? new Intl.NumberFormat('ar-EG').format(n) : String(n);
+    currency ? money(n, currency) : arabic ? new Intl.NumberFormat(uiLocale()).format(n) : String(n);
   return (
     <span className="rolling">
       <span aria-hidden="true">{format(n)}</span>
@@ -193,12 +194,12 @@ export function Count({
 export function Pace({ me, open }: { me?: Result; open: () => void }) {
   if (!me) return null;
   const done = me.percent >= 100;
-  const label = 'ترتيب الفريق · ' + me.points + ' من ' + me.target + ' نقطة';
+  const label = flowDir()==='ltr' ? 'Team rank · '+me.points+' of '+me.target+' pts' : 'ترتيب الفريق · ' + me.points + ' من ' + me.target + ' نقطة';
   return (
     <button
       className={'pace-link' + (done ? ' complete' : '')}
-      title={label}
-      aria-label={label}
+      title={trUI(label)}
+      aria-label={trUI(label)}
       onClick={open}
     >
       <svg aria-hidden="true" viewBox="0 0 40 40">
@@ -233,6 +234,7 @@ const tips = [
   'راجع مواعيد التحصيل عشان تفضل الصورة واضحة.',
   'خلّص أقرب متابعة وشوف تقدّمك في الترتيب.',
   'راجع مواعيد الأسبوع وحدّد أولوياتك.',
+  'راجع ما سيظهر للعميل قبل مشاركة الرابط.',
 ];
 type Board = { people: Result[]; teams: Result[] };
 type Reward = { title: string; note: string; win: boolean; id: number };
@@ -304,8 +306,8 @@ export function Moments({
       return;
     }
     const names = [
-      ...people.map((p) => (p.id === identity ? 'أنت' : p.name)),
-      ...teams.map((t) => 'فريق ' + t.name),
+      ...people.map((p) => (p.id === identity ? (flowDir()==='ltr'?'You':'أنت') : p.name)),
+      ...teams.map((t) => (flowDir()==='ltr'?'Team ':'فريق ') + t.name),
     ];
     const self = people.some((p) => p.id === identity);
     const title = win
@@ -315,7 +317,7 @@ export function Moments({
       : me.deals > (old?.deals || 0)
         ? 'صفقة كسبتها!'
         : 'عاش، خطوة أقرب!';
-    const score = '+' + gain + ' نقطة · ' + me.points + ' من ' + me.target;
+    const score = '+' + gain + (flowDir()==='ltr'?' pts · ':' نقطة · ') + me.points + trUI(' من ') + me.target;
     const note = win ? (self && names.length === 1 ? score : names.join(' · ')) : score;
     if (!document.hidden) {
       set({ title, note, win, id: performance.now() });
@@ -333,7 +335,7 @@ export function Moments({
     return hint ? (
       <div className="motivate" role="status">
         <Sparkles size={15} />
-        {hint}
+        {trUI(hint)}
       </div>
     ) : null;
   return (
@@ -358,10 +360,10 @@ export function Moments({
       <div className="reward-card">
         <div className="reward-icon">{reward.win ? <Trophy size={28} /> : <Zap size={21} />}</div>
         <div>
-          <b>{reward.title}</b>
+          <b>{trUI(reward.title)}</b>
           <small>{reward.note}</small>
         </div>
-        <button aria-label="إخفاء الاحتفال" onClick={() => set(null)}>
+        <button aria-label={trUI("إخفاء الاحتفال")} onClick={() => set(null)}>
           <X size={16} />
         </button>
       </div>

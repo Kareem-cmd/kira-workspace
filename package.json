@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types tests/database.mjs"
+    "test": "node --experimental-strip-types tests/database.mjs && node --experimental-strip-types tests/insights.mjs",
+    "preview:offline": "node scripts/build-preview.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

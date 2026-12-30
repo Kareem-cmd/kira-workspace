@@ -1,3 +1,4 @@
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { ArchiveRestore, Trash2, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -47,7 +48,7 @@ export function Remove({
       className={'secondary remove-record' + (icon ? ' icon-button' : '')}
       disabled={disabled}
       aria-label={label + ' ' + title}
-      title={label}
+      title={trUI(label)}
       onClick={() => open({ row, after })}
     >
       <Trash2 size={16} />
@@ -95,7 +96,7 @@ export function RemovalProvider({
       setPending(null);
       closeRecord(kind);
       pending.after?.();
-      toast.success('اتنقل لسلة المحذوفات', {
+      toast.success(trUI('اتنقل لسلة المحذوفات'), {
         description: 'تقدر تستعيده من الإعدادات.',
         duration: 6500,
       });
@@ -110,37 +111,36 @@ export function RemovalProvider({
       {children}
       {enabled && pending && target && (
         <Dialog open onOpenChange={(v) => !v && !busy && setPending(null)}>
-          <DialogContent dir="rtl" className="recycle-confirm" showCloseButton={false}>
-            <DialogTitle>حذف {labels[kind]}؟</DialogTitle>
+          <DialogContent dir={flowDir()} className="recycle-confirm" showCloseButton={false}>
+            <DialogTitle>{trUI("حذف")} {trUI(labels[kind])}{trUI("؟")}</DialogTitle>
             <DialogDescription>
-              هينتقل <strong dir="auto">{target.title}</strong> لسلة المحذوفات، وهيختفي من مساحة الفريق.
-              تقدر تستعيده من الإعدادات.
+              {trUI("هينتقل")} <strong dir="auto">{target.title}</strong> {trUI("لسلة المحذوفات، وهيختفي من مساحة الفريق. تقدر تستعيده من الإعدادات.")}
             </DialogDescription>
             {!!linked.length && (
               <div className="remove-impact">
-                <b>السجلات اللي هتتنقل مع العميل ({linked.length.toLocaleString('ar-EG')})</b>
+                <b>{trUI("السجلات اللي هتتنقل مع العميل (")}{linked.length.toLocaleString(uiLocale())})</b>
                 <div>
                   {Object.entries(labels).map(([key, label]) => {
                     const count = linked.filter((x) => x.kind === key).length;
                     return count ? (
                       <span key={key}>
-                        {label} ({count.toLocaleString('ar-EG')})
+                        {trUI(label)} ({count.toLocaleString(uiLocale())})
                       </span>
                     ) : null;
                   })}
                 </div>
               </div>
             )}
-            {financial && <p>حذف السجل ده ممكن يغيّر إجماليات التقارير المالية.</p>}
+            {financial && <p>{trUI("حذف السجل ده ممكن يغيّر إجماليات التقارير المالية.")}</p>}
             {['client', 'project', 'document'].includes(kind) && (
-              <p>أي رابط مشاركة يشمل السجل ده هيتوقف. بعد الاستعادة هتحتاج تنشئ رابط جديد.</p>
+              <p>{trUI("أي رابط مشاركة يشمل السجل ده هيتوقف. بعد الاستعادة هتحتاج تنشئ رابط جديد.")}</p>
             )}
             {(kind === 'task' || linked.some((r) => r.kind === 'task')) && (
-              <p>أي مؤقت شغّال هيتوقف، والمرفقات هتفضل محفوظة.</p>
+              <p>{trUI("أي مؤقت شغّال هيتوقف، والمرفقات هتفضل محفوظة.")}</p>
             )}
             {error && (
               <p className="form-error" role="alert">
-                {error}
+                {trUI(error)}
               </p>
             )}
             <div className="inline-actions">
@@ -150,11 +150,11 @@ export function RemovalProvider({
                 disabled={busy}
                 onClick={() => setPending(null)}
               >
-                إلغاء
+                {trUI("إلغاء")}
               </button>
               <button className="primary confirm-remove" type="button" disabled={busy} onClick={remove}>
                 <Trash2 size={16} />
-                {busy ? 'جارٍ النقل…' : 'نقل للسلة'}
+                {busy ? trUI('جارٍ النقل…') : trUI('نقل للسلة')}
               </button>
             </div>
           </DialogContent>
@@ -192,7 +192,7 @@ export function RecycleBin({ act }: { act: Act }) {
     try {
       await act('restore', { id, kind, version });
       set((old) => old?.filter((x) => x.id !== id) ?? null);
-      toast.success('تمت استعادة ' + labels[kind]);
+      toast.success(trUI('تمت استعادة ') + trUI(labels[kind]));
     } catch (e: any) {
       fail(e.message);
     } finally {
@@ -205,19 +205,19 @@ export function RecycleBin({ act }: { act: Act }) {
   return (
     <section className="panel recycle-bin">
       <div className="panel-title">
-        <h2>سلة المحذوفات</h2>
+        <h2>{trUI("سلة المحذوفات")}</h2>
         <button className="secondary" disabled={!!busy} onClick={() => refresh((n) => n + 1)}>
-          تحديث
+          {trUI("تحديث")}
         </button>
       </div>
-      <p>استعادة العميل بترجّع معاه السجلات اللي اتحذفت في نفس المرة.</p>
+      <p>{trUI("استعادة العميل بترجّع معاه السجلات اللي اتحذفت في نفس المرة.")}</p>
       {!!items?.length && (
         <label className="bin-search">
           <Search size={16} />
           <input
             type="search"
-            aria-label="بحث في المحذوفات"
-            placeholder="ابحث بالاسم أو النوع"
+            aria-label={trUI("بحث في المحذوفات")}
+            placeholder={trUI("ابحث بالاسم أو النوع")}
             value={filter}
             onChange={(e) => search(e.target.value)}
           />
@@ -225,12 +225,12 @@ export function RecycleBin({ act }: { act: Act }) {
       )}
       {error && (
         <p className="form-error" role="alert">
-          {error}
+          {trUI(error)}
         </p>
       )}
       {!error && !visible?.length && (
         <p className="bin-empty" role="status">
-          {!items ? 'جارٍ التحميل…' : items.length ? 'مفيش نتائج مطابقة' : 'السلة فاضية'}
+          {!items ? trUI('جارٍ التحميل…') : items.length ? trUI('مفيش نتائج مطابقة') : trUI('السلة فاضية')}
         </p>
       )}
       {visible?.map((x) => (
@@ -238,13 +238,13 @@ export function RecycleBin({ act }: { act: Act }) {
           <div>
             <b dir="auto">{x.title || labels[x.kind]}</b>
             <small>
-              {labels[x.kind]} · {localDate(x.saved)}{' '}
-              {x.count > 1 && ' · سجلات مرتبطة (' + (x.count - 1).toLocaleString('ar-EG') + ')'}
+              {trUI(labels[x.kind])} · {localDate(x.saved)}{' '}
+              {x.count > 1 && trUI(' · سجلات مرتبطة (') + (x.count - 1).toLocaleString(uiLocale()) + ')'}
             </small>
           </div>
           <button type="button" className="secondary" disabled={!!busy} onClick={() => restore(x)}>
             <ArchiveRestore size={16} />
-            {busy === x.id ? 'جارٍ الاستعادة…' : 'استعادة'}
+            {busy === x.id ? trUI('جارٍ الاستعادة…') : trUI('استعادة')}
           </button>
         </div>
       ))}

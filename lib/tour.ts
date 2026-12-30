@@ -7,12 +7,12 @@ function offset(n: number) {
   return date.toISOString().slice(0, 10);
 }
 export function createTour() {
-  const members: Member[] = ['سلمى عادل', 'عمر محمود', 'ليلى سامح', 'آدم نور', 'هنا أمين'].map(
+  const members: Member[] = ['سلمى عادل', 'عمر محمود', 'ليلى سامح', 'آدم نور', 'هنا أمين','يوسف عادل','نديم حلمي','منة حسن'].map(
     (name, i) => ({
       email: 'member' + i + '@example.test',
       name,
       active: 1,
-      role: (['admin', 'sales', 'delivery', 'finance', 'delivery'] as const)[i],
+      role: (['admin', 'sales', 'delivery', 'finance', 'delivery','sales','delivery','delivery'] as const)[i],
     }),
   );
   const me = members[0],
@@ -103,6 +103,7 @@ export function createTour() {
       {
         name,
         contact: members[(i + 1) % 5].name,
+        phone: '+1 202 555 01'+String(40+i),
         industry: ['تقنية', 'مطاعم', 'سياحة', 'تجزئة'][i % 4],
         source: 'إحالة',
         status: i % 3 ? 'نشط' : 'محتمل',
@@ -195,8 +196,43 @@ export function createTour() {
         clientId: cid,
       });
   });
+  // Enrich the isolated tour with multi-step projects and a previous period.
+  const demoProjects=rows.filter(r=>r.kind==='project');
+  demoProjects.forEach((project,i)=>{
+    const task=rows.find(r=>r.kind==='task'&&r.data.projectId===project.id)!;
+    if(i===1)task.data.status='قيد التنفيذ';
+    if(i===2)task.data.status='قيد المراجعة';
+    if(i===5)task.data.completedOn=offset(-1);
+    for(let j=0;j<3;j++) {
+      const completed=i===5||j<[2,2,1,0,2,3][i];
+      const id=insert('task',{title:['مراجعة البريف','اعتماد التصوّر','تجهيز ملفات التسليم'][j]+' · '+project.data.title,
+        status:completed?'مكتملة':'مفتوحة',priority:'عادية',due:offset(completed?-j:i+2),projectId:project.id,completedOn:completed?offset(-((i+j)%7)):''},project.clientId,2);
+      if(completed) rows.find(r=>r.id===id)!.data.completedOn=offset(-((i+j)%7));
+    }
+  });
+  rows.filter(r=>r.kind==='client').forEach((c,i)=>{c.data.source=['Instagram','kira-studios.com','إحالة'][i%3]});
+  // Demo work is made of ordinary project tasks, with the same dependency fields as a live project.
+  const brand=demoProjects[0], steps=rows.filter(r=>r.kind==='task'&&r.data.projectId===brand.id);
+  const addStep=(title:string, flowLane:string, flowAfter:string[], owner:number, status:string, n:number)=>{
+    const id=insert('task',{title,flowLane,flowAfter,projectId:brand.id,due:offset(n),status,priority:'عادية',
+      completedOn:status==='مكتملة'?offset(n):'',requiresReview:true},brand.clientId,owner);
+    return id;
+  };
+  const start=steps[1], goals=steps[2];
+  start.data.title='استلام بريف العميل'; start.data.due=offset(-7); start.owner=members[1].email;
+  goals.data.title='تحديد أهداف الهوية'; goals.data.due=offset(-6); goals.owner=members[0].email;
+  const research=addStep('تحليل المنافسين','design',[start.id],2,'مكتملة',-4);
+  const mood=addStep('تجهيز المود بورد','design',[start.id,goals.id],2,'مكتملة',-3);
+  const logo=addStep('تصميم الشعار','design',[goals.id],4,'مكتملة',-2);
+  Object.assign(steps[0].data,{flowLane:'design',flowAfter:[goals.id]});
+  Object.assign(steps[3].data,{title:'اختيار الخطوط',flowLane:'design',flowAfter:[goals.id],status:'قيد التنفيذ'});
+  addStep('إعداد دليل الهوية','delivery',[mood,logo],7,'قيد التنفيذ',1);
+  addStep('تطبيق الهوية على العبوات','delivery',[logo],6,'قيد المراجعة',2);
+  addStep('مراجعة العرض النهائي','delivery',[research,steps[0].id],0,'مفتوحة',3);
+  addStep('اعتماد التصميم مع العميل','delivery',[steps[0].id],1,'مفتوحة',4);
+  addStep('تسليم ملفات الطباعة','delivery',[steps[3].id],3,'مفتوحة',5);
   // A fictional week of activity for exploring the interactive timeline.
-  [2, 7, 4, 9, 5, 8].forEach((count, i) => {
+  [8, 6, 4, 7, 5, 2, 3, 4, 6, 4, 2, 3, 1, 5, 1, 5, 6, 4, 3, 2, 4, 5, 6, 4, 6, 2, 1, 3, 6, 3].forEach((count, i) => {
     for (let j = 0; j < count; j++) {
       const a = activities[j % 5];
       activities.push({
@@ -238,6 +274,10 @@ export function createTour() {
     async demoOp(action: string, p: any) {
       const id = p.id;
       const item = rows.find((x) => x.id === id);
+      if(action==='position'){
+        if(!item||item.kind!=='task'||item.version!==p.version)throw Error('حدّث البيانات.');
+        item.data.flowPoint={x:p.x,y:p.y};item.version++;return item.version;
+      }
       if (action === 'bin') return [...batches.values()].reverse().map(({ items, ...entry }) => entry);
       if (action === 'trash' || action === 'restore') {
         const row = item ?? entries.find((x) => x.id === id);
@@ -345,6 +385,9 @@ export function createTour() {
         data.completedOn = p.data.completedOn || '';
         data.assignedBy = me.name;
         data.steps = p.data.steps || [];
+        data.flowLane=p.data.flowLane||'brief';
+        if(p.data.flowPoint)data.flowPoint=p.data.flowPoint;
+        data.flowAfter=p.data.flowAfter||[];
         data.requiresReview = !!p.clientId || p.owner !== me.email;
       }
       if (kind === 'settings' && p.data.league) data.league = structuredClone(p.data.league);

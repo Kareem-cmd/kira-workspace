@@ -1,3 +1,5 @@
+import {Avatar} from './profile';
+import { t as trUI } from '@/lib/locale';
 import { Count } from './effects';
 import { useEffect, useRef, useState } from 'react';
 import { GripVertical, Clock, Plus } from 'lucide-react';
@@ -84,7 +86,7 @@ export function Pipeline({
           >
             <div className="column-heading">
               <span className={'stage-dot stage-' + i} />
-              <h2>{stage}</h2>
+              <h2>{trUI(stage)}</h2>
               <span>
                 <Count value={list.length} arabic />
               </span>
@@ -112,10 +114,10 @@ export function Pipeline({
                 }}
               >
                 {canMove(r) && (
-                  <div className="deal-move" title="اسحب لنقل الفرصة أو اختار مرحلة">
+                  <div className="deal-move" title={trUI("اسحب لنقل الفرصة أو اختار مرحلة")}>
                     <button
                       className="drag-handle"
-                      aria-label={'اسحب ' + r.data.title}
+                      aria-label={trUI('اسحب ') + r.data.title}
                       disabled={busy}
                       onPointerDown={(e) => {
                         e.preventDefault();
@@ -151,12 +153,12 @@ export function Pipeline({
                     </button>
                     <select
                       disabled={busy}
-                      aria-label={'نقل ' + r.data.title + ' إلى مرحلة'}
+                      aria-label={trUI('نقل ') + r.data.title + trUI(' إلى مرحلة')}
                       value={r.data.stage}
                       onChange={(e) => moveDeal(r.id, e.target.value)}
                     >
                       {stages.map((s) => (
-                        <option key={s}>{s}</option>
+                        <option key={s} value={s}>{trUI(s)}</option>
                       ))}
                     </select>
                   </div>
@@ -168,7 +170,7 @@ export function Pipeline({
                   {clientName(r.clientId)}
                 </button>
                 <strong>
-                  {r.data.value ? money(r.data.value, r.data.currency) : 'بدون قيمة محددة'}
+                  {r.data.value ? money(r.data.value, r.data.currency) : trUI('بدون قيمة محددة')}
                 </strong>
                 {r.data.nextAction && (
                   <div className="deal-next">
@@ -178,7 +180,7 @@ export function Pipeline({
                 )}
                 <div className="deal-bottom">
                   <span className="mini-avatar" title={ownerName(r.owner)}>
-                    {ownerName(r.owner).slice(0, 1)}
+                    <Avatar email={r.owner} name={ownerName(r.owner)} size={27}/>
                   </span>
                   <small
                     className={
@@ -187,14 +189,14 @@ export function Pipeline({
                         : ''
                     }
                   >
-                    {r.data.due || 'بدون موعد'}
+                    {r.data.due || trUI('بدون موعد')}
                   </small>
                 </div>
               </article>
             ))}
             {create && (
               <button className="column-add" onClick={() => create(stage)}>
-                <Plus size={15} /> إضافة فرصة
+                <Plus size={15} /> {trUI("إضافة فرصة")}
               </button>
             )}
           </section>

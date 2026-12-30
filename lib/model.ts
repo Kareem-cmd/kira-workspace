@@ -23,6 +23,7 @@ export const schemas:Record<Kind,z.ZodTypeAny>={
  settings:z.object({name, email:z.union([z.literal(''),z.string().email()]).default(''),phone:text,address:text,bank:text,iban:text,taxId:text,terms:text})
 };
 export function totals(d:any){const subtotal=d.items.reduce((n:number,i:any)=>n+i.qty*i.price,0);const net=Math.max(0,subtotal-d.discount);const tax=Math.round(net*d.taxRate)/100;return {subtotal,net,tax,total:Math.round((net+tax)*100)/100}}
-export function day(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
-export function money(v:number,c='EGP'){return new Intl.NumberFormat('ar-EG',{style:'currency',currency:c,minimumFractionDigits:0,maximumFractionDigits:2}).format(v)}
+const cairoDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'});
+export function day(){return cairoDate.format(new Date())}
+export function money(v:number,c='EGP'){return new Intl.NumberFormat(typeof document !== 'undefined' && document.documentElement.lang==='en'?'en-GB':'ar-EG',{style:'currency',currency:c,minimumFractionDigits:0,maximumFractionDigits:2}).format(v)}
 export function canWrite(role:string,kind:Kind){return role==='admin'||(role==='sales'&&['client','deal','task','note','document'].includes(kind))||(role==='delivery'&&['task','project','note'].includes(kind))||(role==='finance'&&['document','payment','note'].includes(kind))}

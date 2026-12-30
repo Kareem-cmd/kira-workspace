@@ -1,3 +1,4 @@
+import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import { useState } from 'react';
 import { ArrowUpLeft, SlidersHorizontal, Maximize2, Minimize2, Trophy, ChevronLeft } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -9,10 +10,10 @@ import type { LayoutControl } from './use-layout';
 import { Horizon } from './horizon';
 import { Count } from './effects';
 
-const fmt = (n: number) => n.toLocaleString('ar-EG');
+const fmt = (n: number) => n.toLocaleString(uiLocale());
 const switches = [
   ['metrics', 'أرقام الشركة'],
-  ['visuals', 'تقدّم المهام ونشاط الأسبوع'],
+  ['visuals', 'رسم الأداء والأولويات'],
   ['agenda', 'المواعيد والتسليمات'],
   ['race', 'متصدّرو الشهر'],
   ['workFirst', 'اعرض المهام قبل الأرقام والرسوم'],
@@ -30,9 +31,9 @@ function Personalize({
   const [draft, set] = useState<Preferences | null>(null);
   return (
     <>
-      <button aria-label="تخصيص اللوحة" className="dash-custom" onClick={() => set(control.value)}>
+      <button aria-label={trUI("تخصيص اللوحة")} className="dash-custom" onClick={() => set(control.value)}>
         <SlidersHorizontal size={17} />
-        <span>تخصيص</span>
+        <span>{trUI("تخصيص")}</span>
       </button>
       <Dialog
         open={!!draft}
@@ -40,27 +41,27 @@ function Personalize({
           if (!open) set(null);
         }}
       >
-        <DialogContent className="race-dialog fx-dialog dash-dialog" dir="rtl">
-          <DialogTitle>تخصيص اللوحة</DialogTitle>
+        <DialogContent className="race-dialog fx-dialog dash-dialog" dir={flowDir()}>
+          <DialogTitle>{trUI("تخصيص اللوحة")}</DialogTitle>
           <DialogDescription>
-            {tour ? 'الإعدادات دي للجولة التجريبية بس.' : 'طريقة العرض والتخصيص بيتحفظوا لحسابك أنت بس.'}
+            {tour ? trUI('الإعدادات دي للجولة التجريبية بس.') : trUI('طريقة العرض والتخصيص بيتحفظوا لحسابك أنت بس.')}
           </DialogDescription>
           {draft && (
             <>
               <label className="display-theme">
-                ابدأ من
+                {trUI("ابدأ من")}
                 <select
                   value={draft.home}
                   onChange={(e) => set({ ...draft, home: Number(e.target.value) })}
                 >
                   {panels.map((p, i) => (
                     <option value={i} key={p}>
-                      {p}
+                      {trUI(p)}
                     </option>
                   ))}
                 </select>
               </label>
-              <h3>اللوحة المجمّعة</h3>
+              <h3>{trUI("اللوحة المجمّعة")}</h3>
               {switches.map(([k, title]) => (
                 <label key={k} className="dash-option">
                   <input
@@ -68,7 +69,7 @@ function Personalize({
                     checked={draft[k]}
                     onChange={(e) => set({ ...draft, [k]: e.target.checked })}
                   />
-                  {title}
+                  {trUI(title)}
                 </label>
               ))}
               <div className="dash-save">
@@ -80,13 +81,13 @@ function Personalize({
                     set(null);
                   }}
                 >
-                  حفظ التخصيص
+                  {trUI("حفظ التخصيص")}
                 </button>
                 <button
                   className="text-button"
                   onClick={() => set({ ...defaultPrefs, layout: draft.layout })}
                 >
-                  استرجاع الشكل الأساسي
+                  {trUI("استرجاع الشكل الأساسي")}
                 </button>
               </div>
             </>
@@ -123,12 +124,12 @@ export function DashboardOptions({
     <div className="dash-options">
       {showScope && me.role === 'admin' && (
         <select
-          aria-label="تصفية اللوحة حسب المسؤول"
+          aria-label={trUI("تصفية اللوحة حسب المسؤول")}
           value={owner}
           onChange={(e) => select(e.target.value)}
         >
-          <option value="">كل الفريق</option>
-          <option value={me.email}>شغلي</option>
+          <option value="">{trUI("كل الفريق")}</option>
+          <option value={me.email}>{trUI("شغلي")}</option>
           {members
             .filter((m) => m.email !== me.email)
             .map((m) => (
@@ -140,8 +141,8 @@ export function DashboardOptions({
       )}
       <Personalize control={control} tour={tour} choose={choose} />
       <button
-        aria-label={wide ? 'استعادة حجم اللوحة' : 'توسيع اللوحة'}
-        title={wide ? 'استعادة حجم اللوحة' : 'توسيع اللوحة'}
+        aria-label={wide ? trUI('استعادة حجم اللوحة') : trUI('توسيع اللوحة')}
+        title={wide ? trUI('استعادة حجم اللوحة') : trUI('توسيع اللوحة')}
         aria-pressed={wide}
         onClick={() => setWide(!wide)}
       >
@@ -179,22 +180,22 @@ export function WorkChart({
   ];
   const stageGroups = taskStages.map((s) => ({ s, items: tasks.filter((r) => r.data.status === s) }));
   return (
-    <section className="moment work-chart" aria-label="تقدّم المهام">
+    <section className="moment work-chart" aria-label={trUI("تقدّم المهام")}>
       <Horizon />
       <div className="work-chart-head">
         <h2>
-          تقدّم المهام
-          {Object.entries(filters).some(([k, v]) => k !== 'status' && v) ? ' · بعد التصفية' : ''}
+          {trUI("تقدّم المهام")}
+          {Object.entries(filters).some(([k, v]) => k !== 'status' && v) ? trUI(' · بعد التصفية') : ''}
         </h2>
-        <button onClick={() => drill('تفاصيل تقدّم المهام', tasks)}>
-          التفاصيل <ArrowUpLeft size={14} />
+        <button onClick={() => drill(trUI('تفاصيل تقدّم المهام'), tasks)}>
+          {trUI("التفاصيل")} <ArrowUpLeft size={14} />
         </button>
       </div>
       <div className="chart-body">
         <button
           className="chart-dial"
-          aria-label={'المهام المكتملة ' + fmt(complete.length) + ' من ' + fmt(tasks.length)}
-          onClick={() => drill('المهام المكتملة', complete)}
+          aria-label={trUI('المهام المكتملة ') + fmt(complete.length) + trUI(' من ') + fmt(tasks.length)}
+          onClick={() => drill(trUI('المهام المكتملة'), complete)}
         >
           <svg viewBox="0 0 128 128" aria-hidden="true">
             <circle cx="64" cy="64" r="56" stroke="#ffffff30" fill="none" strokeWidth="8" />
@@ -216,21 +217,21 @@ export function WorkChart({
             <strong dir="ltr">
               {tasks.length ? (
                 <>
-                  <Count value={pct} arabic />٪
+                  <Count value={pct} arabic />{trUI("٪")}
                 </>
               ) : (
                 '—'
               )}
             </strong>
             <small>
-              {tasks.length ? fmt(complete.length) + ' من ' + fmt(tasks.length) : 'لا توجد مهام'}
+              {tasks.length ? fmt(complete.length) + trUI(' من ') + fmt(tasks.length) : trUI('لا توجد مهام')}
             </small>
           </span>
         </button>
         <div className="chart-stats">
           {stats.map(({ title, list }) => (
-            <button key={title} onClick={() => drill(title, list)}>
-              <span>{title}</span>
+            <button key={title} onClick={() => drill(trUI(title), list)}>
+              <span>{trUI(title)}</span>
               <b>{fmt(list.length)}</b>
             </button>
           ))}
@@ -240,8 +241,8 @@ export function WorkChart({
         {stageGroups.map(({ s, items }) => (
           <button
             key={s}
-            title={s + ' · ' + fmt(items.length)}
-            aria-label={'تصفية حسب ' + s + ' · ' + fmt(items.length)}
+            title={trUI(s) + ' · ' + fmt(items.length)}
+            aria-label={trUI('تصفية حسب ') + trUI(s) + ' · ' + fmt(items.length)}
             aria-pressed={filters.status === s}
             onClick={() => filter({ ...filters, status: filters.status === s ? '' : s })}
           >
@@ -251,7 +252,7 @@ export function WorkChart({
               }}
             />
             <span>{fmt(items.length)}</span>
-            <small>{s}</small>
+            <small>{trUI(s)}</small>
           </button>
         ))}
       </div>
@@ -264,14 +265,14 @@ export function Leaders({ list, show }: { list?: Result[]; show: () => void }) {
       <div className="slab-title">
         <h2>
           <Trophy size={18} />
-          متصدّرو الشهر
+          {trUI("متصدّرو الشهر")}
         </h2>
         <button onClick={show}>
-          المنافسة <ChevronLeft size={15} />
+          {trUI("المنافسة")} <ChevronLeft size={15} />
         </button>
       </div>
       {!list ? (
-        <p className="fine">الترتيب غير متاح حاليًا.</p>
+        <p className="fine">{trUI("الترتيب غير متاح حاليًا.")}</p>
       ) : list.some((p) => p.points > 0) ? (
         list
           .filter((p) => p.points > 0)
@@ -284,14 +285,14 @@ export function Leaders({ list, show }: { list?: Result[]; show: () => void }) {
                 <progress
                   max={Math.max(p.target, 1)}
                   value={Math.min(p.points, p.target)}
-                  aria-label="التقدم نحو الهدف"
+                  aria-label={trUI("التقدم نحو الهدف")}
                 />
               </span>
-              <strong>{fmt(p.points)} نقطة</strong>
+              <strong>{fmt(p.points)} {trUI("نقطة")}</strong>
             </button>
           ))
       ) : (
-        <p className="fine">الترتيب هيظهر مع أول نقاط الشهر.</p>
+        <p className="fine">{trUI("الترتيب هيظهر مع أول نقاط الشهر.")}</p>
       )}
     </section>
   );

@@ -18,13 +18,29 @@ export function useWorkspace(store: Store) {
     [online, setOnline] = useState<string[] | null>(null),
     [synced, setSynced] = useState('');
   const serial = useRef(0);
+  type Position = {version:number; point:{x:number;y:number}};
+  const duringRead = useRef<Map<string,Position> | null>(null);
+  function patchRow(row:Row, saved?:Position) {
+    if (row.kind !== 'task' || !saved || row.version >= saved.version) return row;
+    return {...row,version:saved.version,data:{...row.data,flowPoint:saved.point}};
+  }
+  function applyPosition(row:Row, point:Position['point'], version:number) {
+    const saved={point,version};
+    duringRead.current?.set(row.id,saved);
+    setData(prev=>({...prev,rows:prev.rows.map(r=>r.id===row.id ? patchRow(r,saved) : r)}));
+  }
   const load = useCallback(
     async (silent = false) => {
       const id = ++serial.current;
+      const moves = new Map<string,Position>();
+      duringRead.current=moves;
       if (!silent) setLoading(true);
       try {
         const snapshot = await store.readWorkspace();
         if (id !== serial.current) return;
+        // A refresh started before the drop may return its older position.
+        // Merge only into rows that the current user can still see.
+        if (moves.size) snapshot.rows=snapshot.rows.map((r:Row)=>patchRow(r,moves.get(r.id)));
         setData(snapshot);
         setSynced(new Date().toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }));
         setError('');
@@ -39,7 +55,7 @@ export function useWorkspace(store: Store) {
         setError(problem(e.message));
         return false;
       } finally {
-        if (id === serial.current) setLoading(false);
+        if (id === serial.current) {duringRead.current=null;setLoading(false)}
       }
     },
     [store],
@@ -51,6 +67,7 @@ export function useWorkspace(store: Store) {
     }
     function offline() {
       serial.current++;
+      duringRead.current=null;
       setLoading(false);
       setOnline(null);
       setError('الاتصال مقطوع. آخر بيانات معروضة قد تكون قديمة.');
@@ -104,5 +121,5 @@ export function useWorkspace(store: Store) {
       window.removeEventListener('online', ping);
     };
   }, [enabled, load, store]);
-  return { data, load, loading, error, online, synced };
+  return { data, load, applyPosition, loading, error, online, synced };
 }

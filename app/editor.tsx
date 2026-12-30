@@ -1,6 +1,7 @@
 'use client';
+import { t as trUI, direction as flowDir } from '@/lib/locale';
 import { Remove } from './recycle';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import {
   Dialog,
@@ -33,8 +34,8 @@ export function Pick({
   label?: string;
 }) {
   return (
-    <Select dir="rtl" value={value || '__none'} onValueChange={(v) => onChange(v === '__none' ? '' : v)}>
-      <SelectTrigger aria-label={label} className="pick">
+    <Select dir={flowDir()} value={value || '__none'} onValueChange={(v) => onChange(v === '__none' ? '' : v)}>
+      <SelectTrigger aria-label={trUI(label)} className="pick">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -42,7 +43,7 @@ export function Pick({
           const v = typeof o === 'string' ? o : o.value;
           return (
             <SelectItem key={v || '__none'} value={v || '__none'}>
-              {typeof o === 'string' ? o : o.label}
+              {typeof o === 'string' ? trUI(o) : !o.value ? trUI(o.label) : o.label}
             </SelectItem>
           );
         })}
@@ -61,7 +62,7 @@ export function Field({
 }) {
   return (
     <label className={wide ? 'field wide' : 'field'}>
-      <span>{label}</span>
+      <span>{trUI(label)}</span>
       {children}
     </label>
   );
@@ -172,7 +173,7 @@ export function Editor({
   const k = edit.kind;
   const set = (key: string, v: any) => setD((x: any) => ({ ...x, [key]: v }));
   const input = (key: string, label: string, type = 'text', wide = false) => (
-    <Field label={label} wide={wide}>
+    <Field label={trUI(label)} wide={wide}>
       <input
         disabled={k === 'member' && key === 'email' && !!edit.row}
         type={type}
@@ -184,27 +185,27 @@ export function Editor({
     </Field>
   );
   const area = (key: string, label: string) => (
-    <Field label={label} wide>
+    <Field label={trUI(label)} wide>
       <textarea value={d[key] || ''} onChange={(e) => set(key, e.target.value)} rows={3} />
     </Field>
   );
   const select = (key: string, label: string, options: any[]) => (
-    <Field label={label}>
-      <Pick label={label} value={String(d[key] ?? '')} onChange={(v) => set(key, v)} options={options} />
+    <Field label={trUI(label)}>
+      <Pick label={trUI(label)} value={String(d[key] ?? '')} onChange={(v) => set(key, v)} options={options} />
     </Field>
   );
   async function submit(issue = false) {
     if (busy) return;
     if (k === 'member' && !edit.row && members.some((m) => m.email === d.email.trim().toLowerCase())) {
-      setError('البريد ده موجود بالفعل. عدّل بيانات العضو أو أعد إرسال الدعوة من جدول الفريق.');
+      setError(trUI('البريد ده موجود بالفعل. عدّل بيانات العضو أو أعد إرسال الدعوة من جدول الفريق.'));
       return;
     }
     if (!['client', 'settings', 'member', 'service', 'task'].includes(k) && !clientId) {
-      setError('اختر العميل أولًا.');
+      setError(trUI('اختر العميل أولًا.'));
       return;
     }
     if (k === 'deal' && d.stage === 'مفقودة' && !d.lostReason?.trim()) {
-      setError('اكتب سبب خسارة الفرصة.');
+      setError(trUI('اكتب سبب خسارة الفرصة.'));
       return;
     }
     if (
@@ -212,7 +213,7 @@ export function Editor({
       (!d.items.length ||
         d.items.some((item: any) => !item.name?.trim() || item.qty <= 0 || item.price < 0))
     ) {
-      setError('راجع أسماء الخدمات والكميات والأسعار قبل الحفظ.');
+      setError(trUI('راجع أسماء الخدمات والكميات والأسعار قبل الحفظ.'));
       return;
     }
     setBusy(true);
@@ -244,19 +245,19 @@ export function Editor({
   }
   return (
     <Dialog open onOpenChange={(v) => !v && !busy && onClose()}>
-      <DialogContent dir="rtl" className={k === 'document' ? 'editor editor-large' : 'editor'}>
+      <DialogContent dir={flowDir()} className={k === 'document' ? 'editor editor-large' : 'editor'}>
         <DialogHeader>
           <DialogTitle>
-            {edit.row ? 'تعديل' : 'إضافة'} {labels[k]}
+            {edit.row ? trUI('تعديل') : trUI('إضافة')} {trUI(labels[k])}
           </DialogTitle>
           <DialogDescription>
             {k === 'task'
               ? clientId
-                ? 'متابعة مرتبطة بالعميل. ' + (rows.find((r) => r.id === clientId)?.data.name || '')
-                : 'مهمة بدون عميل. تفاصيلها متاحة لصاحب المهمة والمدير فقط.'
+                ? trUI('متابعة مرتبطة بالعميل. ') + (rows.find((r) => r.id === clientId)?.data.name || '')
+                : trUI('مهمة بدون عميل. تفاصيلها متاحة لصاحب المهمة والمدير فقط.')
               : k === 'document'
-                ? 'راجع التفاصيل. الإصدار يحفظ نسخة ثابتة من المستند وبيانات الطرفين.'
-                : 'التفاصيل الصحيحة بتسهّل الخطوة القادمة.'}
+                ? trUI('راجع التفاصيل. الإصدار يحفظ نسخة ثابتة من المستند وبيانات الطرفين.')
+                : trUI('التفاصيل الصحيحة بتسهّل الخطوة القادمة.')}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -269,9 +270,9 @@ export function Editor({
             <div className="form-grid">
               {!['client', 'service', 'settings', 'member'].includes(k) &&
                 (k !== 'task' || (!edit.row && me.role !== 'finance')) && (
-                  <Field label="العميل">
+                  <Field label={trUI("العميل")}>
                     <Pick
-                      label="العميل"
+                      label={trUI("العميل")}
                       value={clientId}
                       onChange={(id) => {
                         if (id === clientId) return;
@@ -301,9 +302,9 @@ export function Editor({
               {me.role === 'admin' &&
                 (k !== 'task' || !!clientId) &&
                 !['member', 'settings', 'payment'].includes(k) && (
-                  <Field label="المسؤول">
+                  <Field label={trUI("المسؤول")}>
                     <Pick
-                      label="المسؤول"
+                      label={trUI("المسؤول")}
                       value={owner}
                       onChange={setOwner}
                       options={members
@@ -422,9 +423,9 @@ export function Editor({
                   {select(
                     'role',
                     'الدور',
-                    Object.entries(roles).map(([value, label]) => ({ value, label })),
+                    Object.entries(roles).map(([value, label]) => ({ value, label: trUI(label) })),
                   )}
-                  <Field label="حالة العضو">
+                  <Field label={trUI("حالة العضو")}>
                     <Pick
                       value={String(d.active)}
                       onChange={(v) => set('active', Number(v))}
@@ -436,16 +437,15 @@ export function Editor({
                   </Field>
                   {d.role === 'admin' && (
                     <p className="form-hint wide" role="status">
-                      المدير يقدر يشوف كل البيانات والمرتبات ويغيّر أدوار الفريق. اختار الدور المناسب
-                      لمسؤوليات العضو.
+                      {trUI("المدير يقدر يشوف كل البيانات والمرتبات ويغيّر أدوار الفريق. اختار الدور المناسب لمسؤوليات العضو.")}
                     </p>
                   )}
                   <p className="form-hint wide">
                     {edit.row
-                      ? 'تعديل الحساب لا يرسل دعوة جديدة. تقدر تعيد إرسالها من جدول الفريق.'
+                      ? trUI('تعديل الحساب لا يرسل دعوة جديدة. تقدر تعيد إرسالها من جدول الفريق.')
                       : d.active
-                        ? 'بعد الحفظ هنبعت دعوة على بريد العضو عشان يختار كلمة مروره ويدخل بالدور المحدد. راجع الإيميل قبل الإرسال.'
-                        : 'الحساب الموقوف مش هتتبعت له دعوة.'}
+                        ? trUI('بعد الحفظ هنبعت دعوة على بريد العضو عشان يختار كلمة مروره ويدخل بالدور المحدد. راجع الإيميل قبل الإرسال.')
+                        : trUI('الحساب الموقوف مش هتتبعت له دعوة.')}
                   </p>
                 </>
               )}
@@ -456,7 +456,7 @@ export function Editor({
                     'نوع المستند',
                     Object.entries(docKinds)
                       .filter(([v]) => me.role !== 'sales' || v !== 'invoice')
-                      .map(([value, label]) => ({ value, label })),
+                      .map(([value, label]) => ({ value, label: trUI(label) })),
                   )}
                   {input('title', 'عنوان المستند *')}
                   {select('currency', 'العملة', ['EGP', 'SAR', 'USD', 'AED'])}
@@ -474,10 +474,10 @@ export function Editor({
                   ])}
                   <div className="wide item-editor">
                     <div className="line-title">
-                      <h3>الخدمات والبنود</h3>
+                      <h3>{trUI("الخدمات والبنود")}</h3>
                       <Pick
                         value=""
-                        label="إضافة خدمة محفوظة"
+                        label={trUI("إضافة خدمة محفوظة")}
                         onChange={(id) => {
                           const s = rows.find((r) => r.id === id);
                           if (s)
@@ -506,7 +506,7 @@ export function Editor({
                     </div>
                     {d.items.map((item: any, i: number) => (
                       <div className="item-fields" key={i}>
-                        <Field label="الخدمة *">
+                        <Field label={trUI("الخدمة *")}>
                           <input
                             value={item.name}
                             onChange={(e) =>
@@ -519,7 +519,7 @@ export function Editor({
                             }
                           />
                         </Field>
-                        <Field label="الكمية">
+                        <Field label={trUI("الكمية")}>
                           <input
                             type="number"
                             min="0.01"
@@ -535,7 +535,7 @@ export function Editor({
                             }
                           />
                         </Field>
-                        <Field label="سعر الوحدة">
+                        <Field label={trUI("سعر الوحدة")}>
                           <input
                             type="number"
                             min="0"
@@ -554,7 +554,7 @@ export function Editor({
                         <button
                           type="button"
                           className="icon-button"
-                          aria-label="حذف البند"
+                          aria-label={trUI("حذف البند")}
                           disabled={d.items.length === 1}
                           onClick={() =>
                             set(
@@ -565,7 +565,7 @@ export function Editor({
                         >
                           <Trash2 size={16} />
                         </button>
-                        <Field label="نطاق الخدمة" wide>
+                        <Field label={trUI("نطاق الخدمة")} wide>
                           <textarea
                             rows={2}
                             value={item.details}
@@ -588,7 +588,7 @@ export function Editor({
                         set('items', [...d.items, { name: '', qty: 1, price: 0, details: '' }])
                       }
                     >
-                      <Plus size={16} /> إضافة بند
+                      <Plus size={16} /> {trUI("إضافة بند")}
                     </button>
                   </div>
                   {input('discount', 'الخصم (مبلغ)', 'number')}
@@ -601,19 +601,18 @@ export function Editor({
                   )}
                   {area('terms', 'الشروط والأحكام')}
                   <div className="total-preview wide">
-                    <span>الإجمالي شامل الضريبة</span>
+                    <span>{trUI("الإجمالي شامل الضريبة")}</span>
                     <strong>{money(totals(d).total, d.currency)}</strong>
                   </div>
                   <p className="form-hint wide">
-                    الضريبة حسب النسبة التي تدخلها. تُراجع الشروط وبيانات الطرفين قبل الإصدار. طباعة PDF
-                    لا تعني إرسال المستند أو توقيعه.
+                    {trUI("الضريبة حسب النسبة التي تدخلها. تُراجع الشروط وبيانات الطرفين قبل الإصدار. طباعة PDF لا تعني إرسال المستند أو توقيعه.")}
                   </p>
                 </>
               )}
             </div>
             {error && (
               <p role="alert" className="form-error">
-                {error}
+                {trUI(error)}
               </p>
             )}
             <div className="form-actions">
@@ -628,21 +627,21 @@ export function Editor({
                 <Save size={16} />
                 {k === 'member' && !edit.row && d.active
                   ? busy
-                    ? 'جارٍ الحفظ والإرسال…'
-                    : 'حفظ وإرسال الدعوة'
+                    ? trUI('جارٍ الحفظ والإرسال…')
+                    : trUI('حفظ وإرسال الدعوة')
                   : busy
-                    ? 'جارٍ الحفظ…'
+                    ? trUI('جارٍ الحفظ…')
                     : k === 'document'
-                      ? 'حفظ مسودة'
-                      : 'حفظ'}
+                      ? trUI('حفظ مسودة')
+                      : trUI('حفظ')}
               </button>
               {k === 'document' && (
                 <button type="button" className="primary" disabled={busy} onClick={() => submit(true)}>
-                  <FileCheck size={16} /> إصدار نسخة ثابتة
+                  <FileCheck size={16} /> {trUI("إصدار نسخة ثابتة")}
                 </button>
               )}
               <button type="button" className="secondary" disabled={busy} onClick={onClose}>
-                إلغاء
+                {trUI("إلغاء")}
               </button>
             </div>
           </fieldset>
