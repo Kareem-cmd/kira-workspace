@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Store, problem } from '@/lib/supabase';
+import { useTeamChanges, useRefreshOn } from './live';
+import { type Store, onlineStore, problem } from '@/lib/supabase';
 import type { Member, Row, Activity } from '@/lib/model';
 import type { SharedScores } from '@/lib/race';
 import type { Extras } from '@/lib/operations';
@@ -18,6 +19,9 @@ export function useWorkspace(store: Store) {
     [online, setOnline] = useState<string[] | null>(null),
     [synced, setSynced] = useState('');
   const serial = useRef(0);
+  const live = useTeamChanges(store === onlineStore ? data.me?.email : undefined);
+  const recheck = useRef(false);
+  const pingNow = useRef<()=>void>(()=>{});
   type Position = {version:number; point:{x:number;y:number}};
   const duringRead = useRef<Map<string,Position> | null>(null);
   function patchRow(row:Row, saved?:Position) {
@@ -31,6 +35,7 @@ export function useWorkspace(store: Store) {
   }
   const load = useCallback(
     async (silent = false) => {
+      recheck.current=false;
       const id = ++serial.current;
       const moves = new Map<string,Position>();
       duringRead.current=moves;
@@ -55,16 +60,22 @@ export function useWorkspace(store: Store) {
         setError(problem(e.message));
         return false;
       } finally {
-        if (id === serial.current) {duringRead.current=null;setLoading(false)}
+        if (id === serial.current) {
+          duringRead.current=null;
+          setLoading(false);
+          if(recheck.current)void load(true);
+        }
       }
     },
     [store],
   );
+  useRefreshOn(['workspace','thread','files','roster'],()=>{
+    if(duringRead.current)recheck.current=true;
+    else void load(true);
+  });
+  useRefreshOn(['presence','roster'],()=>pingNow.current());
   useEffect(() => {
     load();
-    function refresh() {
-      if (document.visibilityState === 'visible' && navigator.onLine) load(true);
-    }
     function offline() {
       serial.current++;
       duringRead.current=null;
@@ -72,18 +83,26 @@ export function useWorkspace(store: Store) {
       setOnline(null);
       setError('الاتصال مقطوع. آخر بيانات معروضة قد تكون قديمة.');
     }
-    const timer = setInterval(refresh, 30000);
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('online', refresh);
+
     window.addEventListener('offline', offline);
     return () => {
       serial.current++;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-      window.removeEventListener('online', refresh);
+
       window.removeEventListener('offline', offline);
     };
   }, [load]);
+  useEffect(()=>{
+    if(store!==onlineStore || (data.me && !error))return;
+    const refresh=()=>{if(!document.hidden&&navigator.onLine&&!duringRead.current)void load(true)};
+    const timer=setInterval(refresh,10000);
+    window.addEventListener('online',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{
+      clearInterval(timer);
+      window.removeEventListener('online',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  },[store,load,!!data.me,error]);
   const enabled = !!data.me && !error;
   useEffect(() => {
     if (!enabled) {
@@ -111,15 +130,13 @@ export function useWorkspace(store: Store) {
       }
       if (id === request) timer = window.setTimeout(ping, next);
     }
+    pingNow.current=ping;
     ping();
-    document.addEventListener('visibilitychange', ping);
-    window.addEventListener('online', ping);
     return () => {
       request++;
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', ping);
-      window.removeEventListener('online', ping);
+      pingNow.current=()=>{};
     };
   }, [enabled, load, store]);
-  return { data, load, applyPosition, loading, error, online, synced };
+  return { data, load, applyPosition, loading, error, online, synced, live };
 }

@@ -1,3 +1,4 @@
+import {useRefreshOn} from './live';
 import {createContext,useContext,useState,useEffect,useRef,type ReactNode} from 'react';
 import {Camera,Trash2,Check,Smartphone,Grip,LogOut,UserRoundPen} from 'lucide-react';
 import {Dialog,DialogContent,DialogDescription,DialogTitle} from '@/components/ui/dialog';
@@ -82,19 +83,16 @@ export function Directory({children,userId,welcomeHidden,deferWelcome,me,members
  const mode=offline?'offline':available?'ready':'waiting';
  const complete=me&&!missing(data[me.email]).length;
  const editSelf=()=>{if(me)open(me.email)};
- useEffect(()=>{
-  put({});open('');fail(false);ready(false);
-  if(!me||tour)return;
-  const sync=()=>{
-   if(document.hidden)return;
+ const sync=()=>{
+   if(!me||tour||document.hidden)return;
    const rev=++seq.current;
    profiles().then(d=>{if(seq.current===rev){put(d);ready(true);fail(false)}}).catch(()=>{if(seq.current===rev)fail(true)});
-  };
+ };
+ useRefreshOn(['profiles','roster'],sync);
+ useEffect(()=>{
+  put({});open('');fail(false);ready(false);
   sync();
-  const timer=setInterval(sync,60000);
-  window.addEventListener('online',sync);
-  document.addEventListener('visibilitychange',sync);
-  return ()=>{seq.current++;clearInterval(timer);window.removeEventListener('online',sync);document.removeEventListener('visibilitychange',sync)};
+  return ()=>{seq.current++};
  },[me?.email,tour]);
  async function save(profile:Profile){
   if(!me||email!==me.email)return;

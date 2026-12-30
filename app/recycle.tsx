@@ -1,3 +1,4 @@
+import {useRefreshOn} from './live';
 import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { ArchiveRestore, Trash2, Search } from 'lucide-react';
@@ -170,10 +171,10 @@ export function RecycleBin({ act }: { act: Act }) {
   const [busy, wait] = useState('');
   const [error, fail] = useState('');
   const [revision, refresh] = useState(0);
+  useRefreshOn(['workspace','roster'],()=>refresh(n=>n+1));
   useEffect(() => {
     let live = true;
     fail('');
-    set(null);
     act('bin')
       .then((data) => {
         if (live) set(data);

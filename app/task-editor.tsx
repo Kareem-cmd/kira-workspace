@@ -1,3 +1,4 @@
+import {useRefreshOn} from './live';
 import { t as trUI, direction as flowDir } from '@/lib/locale';
 import {flowLanes,laneOf,predecessors,validParent} from '@/lib/workflow';
 import {planDates} from '@/lib/insights';
@@ -106,6 +107,8 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
   const locked = !admin && restricted && row?.data.status === 'مكتملة';
   const review = draft.status === 'مطلوب تعديل' && row?.data.status !== draft.status;
   const latest = rows.find((r) => r.id === row?.id);
+  const newer = !!row && !!latest && latest.version > row.version;
+  useRefreshOn(['files'],()=>refetch(n=>n+1),!!latest && !tour && !busy);
   const picker = useRef<HTMLInputElement>(null);
   const set = (key: string, value: any) => change((d: any) => ({ ...d, [key]: value }));
   const steps: { text: string; done: boolean }[] = Array.isArray(draft.steps)
@@ -156,7 +159,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
   };
   const submit = async () => {
     if (busy) return;
-    if (discussion || locked) return;
+    if (discussion || locked || newer) return;
     if (review && !reviewNote.trim()) return setError(trUI('اكتب التعديلات المطلوبة قبل الحفظ.'));
     if (!draft.title.trim()) return setError(trUI('اكتب عنوان المهمة.'));
     if (draft.dueTime && !draft.due) return setError(trUI('اختار تاريخ التسليم مع الوقت.'));
@@ -212,6 +215,9 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
               ? trUI('مرتبطة بالعميل ') + (linked?.data.name || '')
               : trUI('بدون عميل · يراها المسؤول والمدير فقط')}
           </DialogDescription>
+          {!busy && newer && <p role="status" className="late">
+            {l('المهمة اتحدّثت. مسودتك لسه موجودة. انسخ تعديلاتك وافتح المهمة تاني قبل الحفظ.','Task updated. Your draft is still here. Copy your edits and reopen before saving.')}
+          </p>}
           {!!row && !tour && (
             <button type="button" className="k-copy-link" onClick={copyLink}>
               <Link2 size={15} />
@@ -598,7 +604,7 @@ export function TaskEditor({ edit, me, rows, members, tour, close, save, act }: 
                 </button>
               )}
               {!locked && (
-                <button type="submit" className="primary" disabled={busy}>
+                <button type="submit" className="primary" disabled={busy || newer}>
                   {assign ? <Send size={16} /> : <Check size={16} />}
                   {busy
                     ? trUI('جارٍ الحفظ…')

@@ -1,3 +1,4 @@
+import {watchChanges} from './live';
 import {readTheme} from '@/lib/theme';
 import { t as trUI } from '@/lib/locale';
 import {previewClient,shareable,type PublicView} from '@/lib/portal-view';
@@ -188,9 +189,29 @@ export default function Portal({ token }: { token: string }) {
     [loading, wait] = useState(true),
     [error, fail] = useState(''),
     [revision, reload] = useState(0);
+  const signal=data?.signal;
+  const until=data?.until;
+  useEffect(()=>{
+    if(sample||!signal||!/^[a-f0-9-]{36}$/.test(signal))return;
+    return watchChanges('kira:portal:'+signal,()=>reload(n=>n+1));
+  },[signal,token,sample]);
+  useEffect(()=>{
+    if(sample||!until)return;
+    const deadline=Date.parse(until);
+    let timeout:number;
+    function expire(){
+      const remaining=deadline-Date.now();
+      if(remaining>0)timeout=window.setTimeout(expire,Math.min(remaining,2147483647));
+      else {put(null);fail(trUI('الرابط منتهي أو اتلغى. اطلب رابطًا جديدًا من كيرا.'))}
+    }
+    expire();
+    return ()=>clearTimeout(timeout);
+  },[until,sample]);
   useEffect(() => {
     document.documentElement.dataset.kiraTheme = readTheme()==='glass-night'?'glass-night':'glass';
     let active = true;
+    const abort = new AbortController();
+    const deadline=window.setTimeout(()=>abort.abort(),14000);
     let counter = 0;
     async function load() {
       const n = ++counter;
@@ -206,7 +227,7 @@ export default function Portal({ token }: { token: string }) {
         if (!supabase || !/^[a-f0-9]{64}$/.test(token)) throw Error(trUI('الرابط غير صحيح.'));
         const { data, error } = await supabase
           .rpc('kira_portal', { k: token })
-          .abortSignal(AbortSignal.timeout(14000));
+          .abortSignal(abort.signal);
         if (error) throw Error(trUI('تعذّر الاتصال. أعد المحاولة.'));
         if (!data) throw Error(trUI('الرابط منتهي أو اتلغى. اطلب رابطًا جديدًا من كيرا.'));
         if (active && n === counter) {
@@ -223,19 +244,19 @@ export default function Portal({ token }: { token: string }) {
       }
     }
     void load();
-    const tick = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 45000);
-    const refresh = () => {
-      if (!document.hidden) void load();
-    };
-    document.addEventListener('visibilitychange', refresh);
     return () => {
-      active = false;
-      clearInterval(tick);
-      document.removeEventListener('visibilitychange', refresh);
+      active=false;
+      clearTimeout(deadline);
+      abort.abort();
     };
   }, [token, revision]);
+  useEffect(()=>{
+    if(signal||sample||!error||error!==trUI('تعذّر الاتصال. أعد المحاولة.')||!/^[a-f0-9]{64}$/.test(token))return;
+    const retry=()=>{if(navigator.onLine&&!document.hidden)reload(n=>n+1)};
+    const tick=setInterval(retry,20000);
+    window.addEventListener('online',retry);
+    return ()=>{clearInterval(tick);window.removeEventListener('online',retry)};
+  },[token,signal,sample,error]);
   useLanguage();
   return <main className="kx-public" dir={direction()}>
     <header><img src={asset('kira-logo.webp')} alt="Kira Studio"/><strong>{l('بوابة العميل','Client portal')}</strong><Language/>

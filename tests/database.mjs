@@ -873,6 +873,16 @@ await db.exec(
   console.log('PASS: pre-upgrade task layout persists with version checks and no assignment email.');
   await db.exec('reset role');
   await db.exec(await fs.readFile(new URL('../supabase/migrations/20261230194000_glass_workflows.sql',import.meta.url),'utf8'));
+  await db.exec(`create schema realtime;
+    create table realtime.messages(topic text, extension text, event text, payload jsonb, private boolean);
+    alter table realtime.messages enable row level security;
+    grant usage on schema realtime to anon,authenticated;
+    grant select on realtime.messages to anon,authenticated;
+    create function realtime.topic() returns text language sql stable as $$select current_setting('realtime.topic',true)$$;
+    create function realtime.send(jsonb,text,text,boolean) returns void language sql as $$
+      insert into realtime.messages values($3,'broadcast',$2,$1,$4)
+    $$;`);
+  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261231113000_instant_workspace.sql',import.meta.url),'utf8'));
   const profiles=async (p=null)=>(await db.query('select public.kira_profiles($1::jsonb) as directory',[p?JSON.stringify(p):null])).rows[0].directory;
   await db.exec('set role anon');
   await assert.rejects(()=>profiles(),/permission denied/);
@@ -965,6 +975,36 @@ await db.exec(
   await position(assigned.id,1,144);
   await as('admin');
   assert.deepEqual((await state()).rows.find(r=>r.id===assigned.id).data.flowPoint,{x:144,y:44});
+  const notices=async()=> (await db.query('select * from realtime.messages')).rows;
+  await db.exec("select set_config('realtime.topic','kira:team',false)");
+  const received=await notices();
+  for (const event of ['profiles','workspace','thread']) assert.ok(received.some(n=>n.event===event),event);
+  assert.ok(received.every(n=>n.private && n.topic==='kira:team' && !Object.keys(n.payload).length));
+  await assert.rejects(()=>db.query("insert into realtime.messages(topic) values('kira:team')"),/permission denied/);
+  await as('delivery');
+  assert.equal((await notices()).length,received.length);
+  await as('joiner');assert.equal((await notices()).length,0);
+  await as('outsider');assert.equal((await notices()).length,0);
+  await db.exec('reset role; set role anon');assert.equal((await notices()).length,0);
+  await as('admin');
+  const shareLink=async()=> (await db.query('select public.kira_ops($1::jsonb) as res',[JSON.stringify({action:'share',id:customer.id,selection:[project.id],days:2})])).rows[0].res.key;
+  const guest=async key=>(await db.query('select public.kira_portal($1) as view',[key])).rows[0].view;
+  const firstLink=await shareLink();
+  const signal=(await guest(firstLink)).signal;
+  assert.match(signal,/^[a-f0-9-]{36}$/);
+  await save('task',{...step,title:'Private team detail'},customer.id);
+  const nextLink=await shareLink();
+  assert.equal(await guest(firstLink),null);
+  assert.notEqual((await guest(nextLink)).signal,signal);
+  await db.exec('reset role');
+  const guestSignals=(await notices()).filter(n=>!n.private);
+  assert.ok(guestSignals.filter(n=>n.topic==='kira:portal:'+signal).length>=2);
+  assert.ok(guestSignals.every(n=>n.event==='refresh' && !Object.keys(n.payload).length));
+  await db.exec('begin; update public.kira_records set updated_at=now() where kind=\'task\';');
+  const afterBatch=await notices();
+  await db.exec('rollback');
+  assert.equal(afterBatch.filter(n=>n.private).length,(await notices()).filter(n=>n.private).length+1);
+  console.log('PASS: live team scopes, read-only RLS, transaction grouping, portal updates and revocation.');
   console.log('PASS: four team roles, joiner, deactivation, shared profile photos and assigned movement.');
   console.log('PASS: profiles, self-only updates, membership, cross-project isolation, dependency order and parent completion.');
 }

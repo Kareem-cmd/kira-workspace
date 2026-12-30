@@ -147,7 +147,8 @@ export default function Workspace({
   store?: Store;
   exitTour?: () => void;
 }) {
-  const { data, load, applyPosition, loading, error, online, synced } = useWorkspace(store);
+  const { data, load, applyPosition, loading, error, online, synced, live } = useWorkspace(store);
+  const syncStatus=error?t('غير متزامن'):live?lang('مزامنة لحظية','Live sync'):lang('مزامنة احتياطية','Backup sync');
   const [mobile, showMenu] = useState(false),
     [collapsed, collapse] = useState(false),
     [finder, find] = useState(false);
@@ -942,7 +943,7 @@ export default function Workspace({
             <button title={t('مهمة جديدة')} onClick={()=>add('task')}><Plus/></button>
             {[9,5,7,10,6].filter(visible).map(n=>{const [title,Icon]=nav[n];return <button key={n} title={t(title)} aria-current={page===n?'page':undefined} onClick={()=>go(n)}><Icon/></button>})}
             <button title={lang('تطبيق الموبايل','Get app')} onClick={()=>showInstall(true)}><Smartphone/></button>
-            <button title={t('تحديث البيانات')} onClick={()=>load(true)}><RefreshCw/></button>
+            <button aria-label={t('تحديث البيانات')} title={t('تحديث البيانات')+(tour?'':' · '+syncStatus+' · '+synced)} data-sync={tour?undefined:error?'error':live?'live':'fallback'} onClick={()=>load(true)}><RefreshCw/></button>
             <div/>
             <button title="Kira Glass · Night" aria-pressed={night} onClick={()=>display.setTheme('glass-night')}><Moon/></button>
             <button title="Kira Glass" aria-pressed={!night} onClick={()=>display.setTheme('glass')}><Sun/></button>
@@ -995,7 +996,7 @@ export default function Workspace({
               />
             )}
             <span className="sync-text">
-              {error ? trUI('غير متزامن') : tour ? trUI('محاكاة محلية') : trUI('آخر تحديث ') + synced}
+              {error ? trUI('غير متزامن') : tour ? trUI('محاكاة محلية') : syncStatus+' · '+synced}
             </span>
             <button className="round" aria-label={trUI("تحديث البيانات")} onClick={() => load(true)}>
               <RefreshCw size={17} />

@@ -1,3 +1,7 @@
+.kg-dock button[data-sync]{position:relative}
+.kg-dock button[data-sync]::after{content:'';position:absolute;inset-inline-end:5%;top:6%;width:8px;height:8px;border:1.5px solid var(--surface,#fff);border-radius:100%;background:#c47d18}
+.kg-dock button[data-sync=live]::after{background:#18aa78}
+.kg-dock button[data-sync=error]::after{background:#dc4054}
 /* Liquid surface and the project workspace */
 :root[data-kira-theme^=glass]{
  --background:#d6dfef;--surface:#f7f9fc;--surface-muted:#e5ebf5;--paper:#ffffff75;--sheet:#f4f6fc;--veil:#f7f9fcf7;

@@ -6,7 +6,7 @@ export type SharedItem = {
   discount?:number;taxRate?:number;
   items?:{name:string;details:string;qty:string|number;price:string|number}[]
 };
-export type PublicView={name:string;message:string;until:string;items:SharedItem[]};
+export type PublicView={signal?:string;name:string;message:string;until:string;items:SharedItem[]};
 export function shareable(rows:Row[],client:Row){
  if(client.kind!=='client'||client.data.status==='مؤرشف')return [];
  return rows.filter(r=>r.clientId===client.id&&(r.kind==='project'||r.kind==='document'&&r.data.status==='صادر'))

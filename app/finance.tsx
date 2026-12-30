@@ -1,3 +1,4 @@
+import {useRefreshOn} from './live';
 import { t as trUI, direction as flowDir } from '@/lib/locale';
 import { Remove } from './recycle';
 import { Sections } from './sections';
@@ -72,20 +73,10 @@ export function Finance({
       if (n === serial.current) setLoading(false);
     }
   }
+  useRefreshOn(['workspace','roster'],load);
   useEffect(() => {
     load();
-    const refresh = () => {
-      if (!document.hidden && navigator.onLine) load();
-    };
-    const timer = setInterval(refresh, 30000);
-    window.addEventListener('online', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      serial.current++;
-      clearInterval(timer);
-      window.removeEventListener('online', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
+    return () => {serial.current++};
   }, [request]);
   const s = financeSummary(entries, rows, month, currency),
     set = (k: string, v: any) => setD((x) => ({ ...x, [k]: v }));

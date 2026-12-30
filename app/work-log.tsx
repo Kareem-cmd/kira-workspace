@@ -1,3 +1,4 @@
+import {useRefreshOn} from './live';
 import { t as trUI, direction as flowDir } from '@/lib/locale';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -96,13 +97,7 @@ export function WorkLog({
       serial.current++;
     };
   }, [row.id, visible]);
-  useEffect(() => {
-    if (working || !visible) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 20000);
-    return () => clearInterval(timer);
-  }, [row.id, working, visible]);
+  useRefreshOn(['thread','workspace'],()=>void refresh(),visible && !working);
   const list =
     thread?.events.filter((e) => (tab === 0 ? e.kind === 'comment' : e.kind !== 'comment')) || [];
   return (
