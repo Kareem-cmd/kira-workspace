@@ -60,7 +60,7 @@ export function useThemeChoice() {
   useEffect(() => {
     document.documentElement.dataset.kiraTheme = theme;
     try {
-      if(!previewMode) localStorage.setItem('kira-theme', theme);
+      if(!previewMode) localStorage.setItem('kira-theme-glass-v1', theme);
     } catch {}
     return () => {
       delete document.documentElement.dataset.kiraTheme;

@@ -13,7 +13,7 @@ export const themes = {
 
 export function readTheme() {
   try {
-    const saved = localStorage.getItem('kira-theme');
+    const saved = localStorage.getItem('kira-theme-glass-v1');
     if (saved && Object.hasOwn(themes, saved)) return saved;
   } catch {
     // The theme can still be switched during a session without storage.

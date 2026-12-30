@@ -1,0 +1,57 @@
+/* Static refraction and a brief entrance. Keep the dialog readable on all themes. */
+:root body [data-slot=dialog-content].kg-modal.kg-greeting {
+ width:min(470px,calc(100vw - 28px)); max-height:92dvh; overflow:auto; padding:0; gap:0;
+ border-radius:28px; border:1px solid var(--surface-edge,#fff9);
+ background:var(--kg-pop,var(--surface,#f6f9ff)); color:var(--foreground);
+ box-shadow:0 30px 90px -28px #10254477,inset 0 1px 0 #fff7; text-align:start;
+}
+.kg-greeting [data-slot=dialog-close]{width:32px;height:32px;background:#fff9;border-radius:50%;color:#172d48;display:grid;place-items:center;opacity:1}
+.kg-celebration {
+ isolation:isolate; height:clamp(105px,19dvh,160px);position:relative;overflow:hidden;
+ background:radial-gradient(ellipse at 37% 85%,#fff8,transparent 58%),linear-gradient(124deg,#b7caf2,#c7edf8 55%,#c4c9f9);
+}
+.kg-celebration:before{
+ content:'';position:absolute;inset:15% 24% 12%;z-index:1;
+ background:url('./black/seal.webp') center/contain no-repeat;
+ filter:drop-shadow(0 10px 11px #2345743b);
+}
+.kg-celebration span{position:absolute;inset-block-start:21px;left:23px;font-size:10px;letter-spacing:.13em;font-weight:800;color:#233957;z-index:2}
+[dir=rtl] .kg-celebration span{left:auto;right:23px}
+.kg-celebration b{font-weight:500}
+.kg-celebration svg{position:absolute;inset:0;width:100%;height:100%;stroke:#fff;stroke-width:1.3}
+.kg-celebration path+path{stroke:#586abc77;stroke-width:.9;stroke-dasharray:3 6}
+.kg-celebration i{position:absolute;width:7px;height:13px;transform:rotate(35deg);border-radius:2px;background:#6589e2;left:18%;top:43%}
+.kg-celebration i:nth-child(3){left:9%;top:75%;background:#fff}
+.kg-celebration i:nth-child(4){left:78%;top:44%;background:#ef7994;transform:rotate(-30deg)}
+.kg-celebration i:nth-child(5){left:88%;top:76%;height:7px}
+.kg-celebration i:nth-child(6){left:33%;top:14%;background:#fff;width:5px}
+.kg-celebration i:nth-child(7){left:68%;top:78%;background:#fff;transform:rotate(-20deg)}
+.kg-greeting-copy{display:grid;gap:13px;padding:22px 27px 19px;min-width:0}
+.kg-greeting .kg-greeting-copy [data-slot=dialog-title]{display:block;margin:0;font-size:clamp(22px,4.5vw,28px);font-weight:800;line-height:1.4;letter-spacing:normal}
+.kg-modal.kg-greeting .kg-greeting-copy [data-slot=dialog-description],.kg-welcome-note{font-size:15px;line-height:1.78;color:var(--text-muted);margin:0}
+.kg-welcome-tip,.kg-profile-reminder{display:flex;align-items:center;gap:12px;padding:13px 16px;font-size:14px;line-height:1.65;background:var(--blue-pane,var(--tint));border:1px solid var(--glass-edge-soft,var(--line));border-radius:17px}
+.kg-welcome-tip svg,.kg-profile-reminder>svg{flex:none;color:var(--ink)}
+.kg-welcome-buttons{display:flex;flex-wrap:wrap;gap:9px;margin-top:5px}
+.kg-greeting .kg-welcome-buttons button,.kg-profile-reminder button{flex:auto;min-height:44px;border-radius:25px;padding:9px 16px;font-size:14px;font-weight:700;border:1px solid var(--line);cursor:pointer;white-space:nowrap}
+.kg-welcome-buttons button:not(.kg-dark){background:var(--kg-card,var(--paper))}
+.kg-never{justify-self:center;min-height:32px;color:var(--text-muted);font-size:13px;text-underline-offset:.3em;text-decoration:underline}
+.kg-never:hover{color:var(--ink)}
+.kg-profile-reminder{margin:0 0 16px;background:var(--kg-pane,var(--paper));box-shadow:var(--kg-line)}
+.kg-profile-reminder button{flex:none;margin-inline-start:auto;background:var(--kg-card,var(--surface));color:var(--ink)}
+.kg-profile-reminder b{font-size:14px}
+.kg-profile-reminder small{display:block;color:var(--text-muted);font-size:13px}
+.kg-profile-reminder .kg-profile-prompt{flex:1}
+@media(max-width:520px){
+ .kg-celebration span{font-size:9px;letter-spacing:.1em}
+ .kg-greeting-copy{padding:18px 19px 14px;gap:11px}
+ .kg-welcome-buttons{display:grid;grid-template-columns:1fr}
+ .kg-profile-reminder{flex-wrap:wrap;gap:8px;padding:12px}
+ .kg-profile-reminder button{min-height:38px;font-size:13px}
+ .kg-profile-reminder>svg{display:none}
+ .kg-profile-reminder .kg-profile-prompt{min-width:140px}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-kira-calm=yes]) .kg-celebration i{animation:kg-confetti .72s ease-out both}
+ :root:not([data-kira-calm=yes]) .kg-celebration i:nth-child(even){animation-delay:.12s}
+ @keyframes kg-confetti{from{translate:0 -56px;rotate:-105deg;opacity:0}to{translate:0 0;rotate:0deg;opacity:1}}
+}

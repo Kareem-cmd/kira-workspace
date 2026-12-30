@@ -928,6 +928,44 @@ await db.exec(
   assert.deepEqual(moved.data.flowPoint,{x:64,y:44});
   assert.deepEqual(moved.data.flowAfter,[mid.id,parallel.id]);
   assert.equal(moved.data.status,'مفتوحة');
+
+  // A profile belongs to its signed-in member, including a newly activated user.
+  const photo='data:image/jpeg;base64,/9j/2Q==';
+  await profiles({...entry,photo,version:1});
+  for (const role of ['sales','delivery','finance']){
+    await as(role);
+    const roster=await profiles();
+    assert.equal(roster[owner].photo,photo);
+    assert.equal(roster[owner].uid,undefined);
+    const email=role+'@example.test';
+    await profiles({...entry,job:role,photo,version:roster[email]?.version||0});
+    await assert.rejects(()=>position(branch.id,2),/KIRA_FLOW_STALE/);
+  }
+  await as('admin');
+  for(const role of ['sales','delivery','finance'])
+    assert.equal((await profiles())[role+'@example.test'].job,role);
+  await db.exec('reset role');
+  ids.joiner='00000000-0000-4000-8000-000000000006';
+  await db.query("insert into auth.users values($1,'joiner@example.test',now())",[ids.joiner]);
+  await db.query("insert into public.kira_members(email,name,role) values('joiner@example.test','New joiner','delivery')");
+  await as('joiner');
+  assert.equal((await profiles())['joiner@example.test'],undefined);
+  await profiles({...entry,job:'New joiner',photo});
+  await as('admin');
+  assert.equal((await profiles())['joiner@example.test'].photo,photo);
+  await db.exec("reset role; update public.kira_members set active=false where email='joiner@example.test'");
+  await as('admin');
+  assert.equal((await profiles())['joiner@example.test'],undefined);
+  await as('joiner');
+  await assert.rejects(()=>profiles(),/غير مضاف/);
+  await assert.rejects(()=>position(branch.id,2),/غير مضاف/);
+  await as('admin');
+  const assigned=await save('task',{...step,title:'Shared order'},customer.id,{owner:'delivery@example.test'});
+  await as('delivery');
+  await position(assigned.id,1,144);
+  await as('admin');
+  assert.deepEqual((await state()).rows.find(r=>r.id===assigned.id).data.flowPoint,{x:144,y:44});
+  console.log('PASS: four team roles, joiner, deactivation, shared profile photos and assigned movement.');
   console.log('PASS: profiles, self-only updates, membership, cross-project isolation, dependency order and parent completion.');
 }
 await db.close();

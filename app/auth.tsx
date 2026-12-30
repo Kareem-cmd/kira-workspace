@@ -237,6 +237,7 @@ export default function App() {
           key={session.user.id}
           userId={session.user.id}
           savedLayout={session.user.user_metadata?.kira_layout}
+          welcomeHidden={session.user.user_metadata?.kira_glass_welcome === 'v1'}
         />
       </Suspense>
     );

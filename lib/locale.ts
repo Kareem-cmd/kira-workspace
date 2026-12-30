@@ -5,7 +5,7 @@ const listeners = new Set<()=>void>();
 let english = false;
 try {
   const query = new URLSearchParams(location.search).get('lang');
-  english = (query || localStorage.getItem('kira-language')) === 'en';
+  english = (query || localStorage.getItem('kira-language-glass-v1')) === 'en';
 } catch {}
 function apply() {
   if (typeof document === 'undefined') return;
@@ -28,7 +28,7 @@ function subscribe(listener:()=>void){listeners.add(listener);return ()=>{listen
 export function useLanguage(){return useSyncExternalStore(subscribe,()=>english,()=>false)}
 export function switchLanguage(){
   english=!english;
-  try {localStorage.setItem('kira-language',english?'en':'ar');
+  try {localStorage.setItem('kira-language-glass-v1',english?'en':'ar');
     const url=new URL(location.href);
     if(url.searchParams.has('lang')){url.searchParams.set('lang',english?'en':'ar');history.replaceState(history.state,'',url)}
   }catch{}

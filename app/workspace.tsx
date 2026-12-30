@@ -11,7 +11,7 @@ import { invitationNotice, automaticInvite } from '@/lib/invitations';
 import { sendInvitation, supabase, glassApi, asset, onlineStore, previewMode, type Store } from '@/lib/supabase';
 import { Calendar } from './calendar';
 import { Language } from './language';
-import {Directory,ProfileButton,Avatar} from './profile';
+import {Directory,ProfileButton,Avatar,ProfileReminder} from './profile';
 import {Install,WhatsApp} from './install';
 import type {Change} from './flow-canvas';
 import {WorkflowBoard} from './workflow';
@@ -139,9 +139,11 @@ export default function Workspace({
   exitTour,
   userId,
   savedLayout,
+  welcomeHidden=false,
 }: {
   userId?: string;
   savedLayout?: unknown;
+  welcomeHidden?: boolean;
   store?: Store;
   exitTour?: () => void;
 }) {
@@ -1104,6 +1106,7 @@ export default function Workspace({
                       </button>
                     )}
                 </div>}
+                {page===0&&<ProfileReminder person={me}/>}
                 {clockTask && (
                   <button className="op-running" onClick={() => openDetail(clockTask)}>
                     <Timer size={15} />
@@ -2224,7 +2227,7 @@ export default function Workspace({
         if (kind === 'document') setPreview(null);
       }}
     >
-      <Directory me={me??null} members={members} rows={rows} tour={tour} online={online} install={()=>showInstall(true)} logout={logout}>
+      <Directory userId={userId} welcomeHidden={welcomeHidden} deferWelcome={!!(edit||client||detail||finder||loading||error||selectedPreview||install)} me={me??null} members={members} rows={rows} tour={tour} online={online} install={()=>showInstall(true)} logout={logout}>
        {workspace}
        {install&&<Install close={()=>showInstall(false)} tour={tour}/>}
       </Directory>
