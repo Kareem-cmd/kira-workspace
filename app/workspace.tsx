@@ -1,4 +1,5 @@
 'use client';
+import {TeamSpace,ChatButton,MessageMember} from './team-space';
 import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import studioLogo from './black/studio.png';
 import { KiraWing } from './kira-wing';
@@ -1005,6 +1006,7 @@ export default function Workspace({
             <Controls>
               <ThemePicker {...display} />
             </Controls>
+            <ChatButton/>
             <Inbox
               act={act}
               inbox={data.inbox || []}
@@ -1625,7 +1627,7 @@ export default function Workspace({
                                   <Badge text={m.active ? 'نشط' : 'موقوف'} />
                                 </TableCell>
                                 <TableCell data-k-field="الاتصال" data-label={trUI("الاتصال")}>
-                                  <Status member={m} online={online} />
+                                  <div className="kt-member-contact"><Status member={m} online={online} /><MessageMember person={m}/></div>
                                 </TableCell>
                                 <TableCell className="record-action">
                                   {!tour &&
@@ -2229,7 +2231,9 @@ export default function Workspace({
       }}
     >
       <Directory userId={userId} welcomeHidden={welcomeHidden} deferWelcome={!!(edit||client||detail||finder||loading||error||selectedPreview||install)} me={me??null} members={members} rows={rows} tour={tour} online={online} install={()=>showInstall(true)} logout={logout}>
-       {workspace}
+       {me?<TeamSpace key={me.email+':'+me.role} me={me} online={online} rows={rows} members={members} tour={tour} activities={activities} open={openDetail}>
+        {workspace}
+       </TeamSpace>:workspace}
        {install&&<Install close={()=>showInstall(false)} tour={tour}/>}
       </Directory>
     </RemovalProvider>

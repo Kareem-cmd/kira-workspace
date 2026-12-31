@@ -1,3 +1,4 @@
+import {TeamPanels,TeamStatus} from './team-space';
 import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import {Brief,type Start} from './studio-overview';
 import {CommercialInsights} from './commercial-insights';
@@ -70,13 +71,7 @@ export function useThemeChoice() {
 }
 export type Presence = string[] | null;
 export function Status({ member, online }: { member: Member; online: Presence }) {
-  const here = member.active && online?.includes(member.email);
-  return (
-    <span className="status">
-      <i className={'online-dot ' + (here ? 'here' : '')} />
-      {!member.active ? trUI('موقوف') : !online ? trUI('الحالة غير متاحة') : here ? trUI('متصل الآن') : trUI('غير متصل')}
-    </span>
-  );
+  return <TeamStatus person={member}/>;
 }
 export function Team({
   members,
@@ -647,6 +642,7 @@ export function Overview({
       </div>
       <div className="unified" hidden={!visibleTasks}>
         {combined && !prefs.workFirst && summary}
+        {visibleTasks && <TeamPanels owner={owner}/>} 
         {daily && (
           <><WorkChart tasks={chartTasks} filters={filters} filter={changeFilters} drill={drill}/><div className="daily-pair">
             <Focus

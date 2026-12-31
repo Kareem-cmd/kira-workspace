@@ -35,6 +35,12 @@ The front end can deploy independently. Before enabling team presence, verify th
 
 While the tab is visible, verified members send a heartbeat every 15 seconds. A member counts once across tabs. Entries expire from the displayed roster after 45 seconds without a heartbeat, plus the next refresh. The server keeps the last timestamp per account and exposes only currently active member emails to verified members. Without that migration or when the connection fails, the UI indicates unavailable presence. A newly active member triggers a roster refresh. Routine heartbeats do not broadcast to the team.
 
+### Team chat and Activity
+
+Install `supabase/migrations/20261231092751_team_activity_chat.sql` alongside the instant workspace migration before enabling the frontend. The existing team channel transmits only refresh events. Authenticated members read the team room or their own direct conversations through `kira_team`. Each read cursor is specific to the reader and conversation. Send retries use the original nonce. New active members have access to team history. Direct messages are limited to their participants in the app, including when a third party is an administrator. Messages are stored in the project database.
+
+Activity shows the latest 80 permitted business actions and can filter by member. The initial import uses earlier task events that have a verified actor. A task's current title comes from its authorized record. Private messages, attachment names and comment bodies stay out of the feed. Start and stop the task timer under Activity & time to show busy status. Online status follows the heartbeat described below. A timer can keep running after disconnection.
+
 ### Live updates
 
 Apply `supabase/migrations/20261231113000_instant_workspace.sql` after the Glass workflow migration. Supabase Realtime Broadcast handles change notifications. No CRM tables need to be added to a publication. Only active authenticated members can subscribe to the private team channel. Updates carry a scope and a generated message ID. Every read still uses the existing permission checks. A shared client link gets a separate random refresh address, rotated with the link. The address never grants access to the data.

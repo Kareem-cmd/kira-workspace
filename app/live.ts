@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {supabase} from '@/lib/supabase';
 
-type Scope = 'workspace'|'profiles'|'thread'|'files'|'roster'|'presence'|'refresh';
+type Scope = 'workspace'|'profiles'|'thread'|'files'|'roster'|'presence'|'chat'|'receipt'|'refresh';
 type Batch = Set<Scope>;
 const listeners = new Set<(events:Batch)=>void>();
-const allowed = new Set<Scope>(['workspace','profiles','thread','files','roster','presence','refresh']);
+const allowed = new Set<Scope>(['workspace','profiles','thread','files','roster','presence','chat','receipt','refresh']);
 
 // Keep one channel per page, never a subscription per card or per member.
 // The event body isn't a data source. Every reader uses its existing permissions.
