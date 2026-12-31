@@ -1,5 +1,6 @@
 'use client';
 import {MonthlyReport} from './monthly-report';
+import {stopSessionPush} from './device-push';
 import {TeamSpace,ChatButton,MessageMember} from './team-space';
 import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import studioLogo from './black/studio.png';
@@ -858,6 +859,7 @@ export default function Workspace({
 
   async function logout() {
     if (exitTour) return exitTour();
+    await stopSessionPush();
     const { error } = await supabase!.auth.signOut({ scope: 'local' });
     if (error) toast.error(trUI('تعذر تسجيل الخروج. أعد المحاولة.'));
   }
@@ -1008,7 +1010,7 @@ export default function Workspace({
               <ThemePicker {...display} />
             </Controls>
             <ChatButton/>
-            <Inbox
+            <Inbox tour={tour}
               act={act}
               inbox={data.inbox || []}
               reminders={reminders}

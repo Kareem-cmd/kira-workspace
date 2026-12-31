@@ -47,6 +47,14 @@ Apply `supabase/migrations/20261231104930_chat_media_monthly_reports.sql` after 
 
 Team & reports → Monthly report groups completed tasks by assignee or client. The CSV includes totals and individual tasks for the selection. Each task counts once per Cairo month and retains the assignee, client and deadline at completion. Finishing again in the same month updates that entry. An entry remains when reopened, subject to current access and recycle bin filters. Existing completed tasks with recorded dates use their assignment and deadline at migration. Missing completion history cannot be reconstructed from current state.
 
+### Device notifications
+
+Open the notification bell → Device and enable alerts separately on each device. On iOS/iPadOS 16.4 or later, add the workspace to the Home Screen and launch from the icon first. Use the test button to request a notification on this device only. The result reports service acceptance, not end-user delivery. Notifications depend on browser and OS support, permissions, connectivity and Focus settings. No private chat text or customer details are included.
+
+The dispatch job checks pending events every eight seconds. It skips read messages and rechecks permissions, devices, assignments and task state. A separate minute job queues one alert per device and deadline from one hour before a timed deadline, or from 09:00 Cairo time for a date-only task. Only messages and assignments made after enabling alerts are queued. Sessions and devices are linked. Turning off a device or ending its session removes pending alerts.
+
+The existing workspace installation uses `supabase/migrations/20261231112608_web_push.sql` with pg_cron, Vault and the HTTP extension. Deploy `server/kira-push.php` only on the workspace PHP host with the transport digest placeholder replaced at deployment using the SHA-256 digest of the Vault entry named `kira_workspace_push_transport`. Never store the transport secret or signing key in the repository. Preserve the generated VAPID private key outside the public directory. Keep only the matching public key in `app/device-push.tsx`. A replacement key requires re-enrollment. The relay accepts authenticated POSTs only, limits destinations to browser push services, and does not follow redirects. No back-end credentials are used by the service worker.
+
 ### Live updates
 
 Apply `supabase/migrations/20261231113000_instant_workspace.sql` after the Glass workflow migration. Supabase Realtime Broadcast handles change notifications. No CRM tables need to be added to a publication. Only active authenticated members can subscribe to the private team channel. Updates carry a scope and a generated message ID. Every read still uses the existing permission checks. A shared client link gets a separate random refresh address, rotated with the link. The address never grants access to the data.

@@ -1,0 +1,23 @@
+.op-inbox .kp-settings{overflow-y:auto;min-height:0;scrollbar-width:thin;padding:20px 4px 30px;line-height:1.65}
+.kp-settings header,.kp-settings button,.kp-settings details div,.kp-settings>small{display:flex;align-items:center;gap:9px}
+.kp-settings p,.kp-settings small{font-size:13px;color:var(--text-muted)}
+.kp-settings p{margin:10px 0 16px}
+.kp-settings small{display:block}
+.kp-settings>small{display:flex;margin-top:18px}
+.kp-settings svg{flex:none}
+.kp-settings>button,.kp-settings details button{font-weight:650;min-height:42px;width:100%;justify-content:center;background:var(--tint);border-radius:16px;padding:10px;margin-top:8px;font-size:14px}
+.kp-settings button:disabled{opacity:.58}
+.kp-settings>button.kp-on{background:var(--foreground);color:var(--surface)}
+.kp-settings [role=status]{color:var(--ink);font-weight:600}
+.kp-methods{background:var(--kg-card,var(--surface));border:1px solid var(--line);padding-inline:14px;border-radius:20px;margin-bottom:16px}
+.kp-methods button{width:100%;justify-content:space-between;border-bottom:1px solid var(--line);text-align:start;padding-block:13px;font-size:14px}
+.kp-methods button:last-child{border:none}
+.kp-methods i{border-radius:50px;background:var(--text-muted);display:flex;align-items:center;width:40px;flex:none;padding:3px;height:24px;color:transparent}
+.kp-methods i svg{border-radius:50%;background:white;width:18px;height:18px;padding:2px;transition:transform .18s}
+.kp-methods [aria-checked=true] i{background:var(--ink);color:var(--ink)}
+.kp-methods [aria-checked=true] svg{transform:translateX(16px)}
+.kp-methods [aria-checked=true]:dir(rtl) svg{transform:translateX(-16px)}
+.kp-settings summary{font-size:14px;cursor:pointer}
+.kp-settings details button{margin-inline-start:auto;width:auto;min-height:32px;padding:5px 12px}
+.op-inbox .op-nav button{flex:1;white-space:nowrap}
+@media(max-width:450px){.op-inbox[data-slot] .op-nav button{padding-inline:5px;font-size:12px!important}}

@@ -7,6 +7,7 @@ import {type Row,type Member,type Activity as OldEvent} from '@/lib/model';
 import {useRefreshOn} from './live';
 import {Avatar} from './profile';
 import {type Message as ChatMessage,type Draft,MessageBody,ComposerTools,upload} from './chat-media';
+import {messageRoom} from './device-push';
 import {cue} from './effects';
 import {toast} from 'sonner';
 import './team-space.css';
@@ -124,6 +125,32 @@ export function TeamSpace({children,...props}:TeamProps & {children:ReactNode}){
    if(room&&!members.some(m=>m.active&&m.email===room))pick(null);
  },[members,room]);
  useEffect(()=>{if(room!==null)toast.dismiss('kira-chat-'+room)},[room]);
+ useEffect(()=>{
+   if(tour||!('serviceWorker' in navigator))return;
+   let active=true;
+   const route=async(query:string)=>{
+     const params=new URLSearchParams(query);
+     const message=params.get('chatMessage'),task=params.get('task');
+     if(task&&/^[a-f0-9-]{36}$/.test(task)){
+       const row=props.rows.find(r=>r.kind==='task'&&r.id===task);
+       if(row){pick(null);filter(null);props.open(row)}
+       else toast(l('مهمة جديدة. حدّث البيانات لفتحها.','Refresh to open the new task.'),{action:{label:l('فتح','Open'),onClick:()=>location.assign('?task='+task)}});
+       return;
+     }
+     if(!message||!/^\d{1,20}$/.test(message))return;
+     try{
+       const key=await messageRoom(message);
+       if(!active)return;
+       if(key===null)throw Error();
+       const url=new URL(location.href);url.searchParams.delete('chatMessage');
+       history.replaceState(history.state,'',url.href);show(key);
+     }catch{if(active)toast.error(l('تعذّر فتح المحادثة','Chat unavailable'))}
+   };
+   const listen=(e:MessageEvent)=>{if(e.data?.type==='kira-notification'&&typeof e.data.query==='string')void route(e.data.query)};
+   navigator.serviceWorker.addEventListener('message',listen);
+   if(new URLSearchParams(location.search).has('chatMessage'))void route(location.search);
+   return ()=>{active=false;navigator.serviceWorker.removeEventListener('message',listen)};
+ },[me.email,tour,props.rows]);
  function show(key:string){filter(null);pick(key)}
  function expand(email:string){pick(null);filter(email)}
  return <Team.Provider value={{...props,...current,counts,request,show,expand,failed,loading,countsFailed,reloadCounts,retry:()=>{void sync();void reloadCounts()}}}>

@@ -1,3 +1,5 @@
+import {DevicePush} from './device-push';
+import {lang} from '@/lib/locale';
 import {useRefreshOn} from './live';
 import { t as trUI, direction as flowDir } from '@/lib/locale';
 import { useEffect, useRef, useState } from 'react';
@@ -221,12 +223,14 @@ export function WorkLog({
 }
 
 export function Inbox({
+  tour,
   inbox,
   reminders,
   act,
   open,
   meeting,
 }: {
+  tour:boolean;
   inbox: Notice[];
   reminders: Row[];
   act: Act;
@@ -267,17 +271,19 @@ export function Inbox({
             <button aria-pressed={!tab} onClick={() => pick(0)}>
               {trUI("الوارد ·")} {count}
             </button>
-            <button aria-pressed={!!tab} onClick={() => pick(1)}>
+            <button aria-pressed={tab===1} onClick={() => pick(1)}>
               {trUI("المواعيد ·")} {reminders.length}
             </button>
+            <button aria-pressed={tab===2} onClick={()=>pick(2)}>{lang('الجهاز','Device')}</button>
           </div>
+          {tab===2&&<DevicePush tour={tour}/>}
           {!tab && count > 0 && (
             <button className="op-read" onClick={() => void read()}>
               <CheckCheck size={16} />
               {trUI("تعليم الكل كمقروء")}
             </button>
           )}
-          <div className="op-feed">
+          {tab!==2&&<div className="op-feed">
             {!tab
               ? inbox.map((n) => (
                   <button
@@ -317,7 +323,7 @@ export function Inbox({
                 {tab ? trUI('مفيش مواعيد مستحقة.') : trUI('إشعارات الإسناد والتعليقات والمراجعات هتظهر هنا.')}
               </p>
             )}
-          </div>
+          </div>}
         </SheetContent>
       </Sheet>
     </>
