@@ -25,10 +25,21 @@ self.addEventListener('push',event=>{
  const url=new URL(self.registration.scope);
  if((kind==='task'||kind==='due')&&/^[a-f0-9-]{36}$/.test(data.task))url.searchParams.set('task',data.task);
  if((kind==='chat'||kind==='mention')&&/^[0-9]{1,20}$/.test(data.message))url.searchParams.set('chatMessage',data.message);
- event.waitUntil(self.registration.showNotification('Kira Workspace',{
+ const shown=self.registration.showNotification('Kira Workspace',{
    body:labels[kind][en?1:0],dir:en?'ltr':'rtl',lang:en?'en':'ar',
    tag:'kira-'+(data.id||kind),icon:new URL('kira-192.png',url).href,
    data:{url:url.href}
+ });
+ event.waitUntil(shown.then(async()=>{
+   if(kind!=='test'||!data.receipt)return;
+   try{
+     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+     const closed=!windows.some(w=>w.url.startsWith(self.registration.scope));
+     const opts={credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000)};
+     await fetch('https://gitrkvuwavgxmmpivglp.supabase.co/rest/v1/rpc/kira_push_receipt',{...opts,method:'POST',
+       headers:{apikey:'sb_publishable__zRZi1QUqWfjFIf3-MIQTw_mceGJAHH','Content-Type':'application/json'},
+       body:JSON.stringify({ticket:data.id,proof:data.receipt,closed})});
+   }catch{} // Notification display must not depend on the callback.
  }));
 });
 self.addEventListener('notificationclick',event=>{

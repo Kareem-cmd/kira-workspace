@@ -13,7 +13,7 @@ type Device={id:string;current:boolean;updated:string};
 async function config(op:string,p:Record<string,unknown>={}){
  if(!supabase)throw Error();
  const {data,error}=await supabase.rpc('kira_device',{p:{...p,op}}).abortSignal(AbortSignal.timeout(12500));
- if(error)throw Error(error.message);
+ if(error)throw Error(error.message||error.code);
  return data;
 }
 export async function stopSessionPush(){
@@ -54,7 +54,10 @@ export function DevicePush({tour}:{tour:boolean}){
    wait(true);say('');
    try{await action()}catch(e:any){
      block(canPush&&Notification.permission==='denied');
-     say(e?.message?.includes('KIRA_DEVICE_LIMIT')?l('افصل جهاز قديم من القائمة الأول.','Disconnect an old device first.'):
+     say(e?.name==='AbortError'?l('خدمة الإشعارات في المتصفح ما كملتش التسجيل. افتح كيرا في نافذة عادية وجرّب تاني.','Browser push registration failed. Retry in a regular window.'):
+       e?.name==='NotAllowedError'?l('السماح بالإشعارات مطلوب من المتصفح والجهاز.','Allow notifications for this site and browser.'):
+       e?.message?.includes('KIRA_SESSION_EXPIRED')?l('جلسة الدخول انتهت. سجّل الدخول تاني.','Your session expired. Sign in again.'):
+       e?.message?.includes('KIRA_DEVICE_LIMIT')?l('افصل جهاز قديم من القائمة الأول.','Disconnect an old device first.'):
        e?.message?.includes('KIRA_WAIT')?l('استنى ٣٠ ثانية بين الاختبارات.','Wait 30 seconds between tests.'):
        l('تعذّر إتمام العملية. راجع إذن الإشعارات والاتصال وحاول تاني.','Check notification permissions and your connection, then retry.'));
    }finally{if(alive.current)wait(false)}
@@ -71,12 +74,27 @@ export function DevicePush({tour}:{tour:boolean}){
      block(permission==='denied');
      if(permission!=='granted'){say(l('الإشعارات محتاجة إذن من المتصفح.','Allow notifications to continue.'));return}
    }
+   say(l('جاري تسجيل الجهاز… استنى لحد ما يظهر زر الاختبار.','Registering this device… Wait for the test button.'));
    let sub=await r.pushManager.getSubscription();
-   if(sub&&!enabled){await sub.unsubscribe();sub=null}
+   if(sub&&!enabled){
+      const current=sub.options?.applicationServerKey;
+      const encoded=current?btoa(String.fromCharCode(...new Uint8Array(current))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''):'';
+      if(encoded!==key){await sub.unsubscribe();sub=null}
+   }
    sub??=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-   const keys=sub.toJSON().keys!;
-   const next=await config('save',{prefs,endpoint:sub.endpoint,auth:keys.auth,key:keys.p256dh,lang:l('ar','en')});
-   set(next);await inspect();say(l('تم حفظ إعدادات الجهاز.','Device preferences saved.'));
+   const register=(v:PushSubscription)=>{
+     const keys=v.toJSON().keys!;
+     return config('save',{prefs,endpoint:v.endpoint,auth:keys.auth,key:keys.p256dh,lang:l('ar','en')});
+   };
+   let next:Settings;
+   try{next=await register(sub)}catch(e:any){
+      if(!e?.message?.includes('KIRA_RESUBSCRIBE'))throw e;
+      await sub.unsubscribe();
+      sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      next=await register(sub);
+   }
+   if(!next?.id)throw Error();
+   set(next);await inspect();say(l('اتسجّل جهازك في كيرا. تقدر تختبر الإشعار.','Device registered. You can now test alerts.'));
  }
  async function off(id:string){
    await config('off',{id});
@@ -91,17 +109,24 @@ export function DevicePush({tour}:{tour:boolean}){
  async function test(){
    const {ticket}=await config('test',{id:info.id});
    say(l('جارٍ إرسال إشعار لهذا الجهاز…','Sending to this device…'));
-   for(let i=0;i<8;i++){
+   let accepted=false;
+   for(let i=0;i<10;i++){
      await new Promise(resolve=>setTimeout(resolve,2400));
      if(!alive.current)return;
      const res=await config('result',{id:ticket});
      if(!res){await inspect();say(l('الاشتراك انتهى. فعّل الإشعارات تاني.','Subscription expired. Enable again.'));return}
-     if(!res.waiting){
-       say(res.code>=200&&res.code<300?l('خدمة الإشعارات قبلت الطلب. لو مظهرش، راجع إعدادات الجهاز ووضع التركيز.','Accepted for delivery. Check system permissions and Focus if it did not appear.'):l('التسليم فشل. جرّب تعطيل الإشعارات وتفعيلها تاني.','Delivery failed. Disable and re-enable notifications.'));
+     if(res.confirmed){
+       const seconds=(res.elapsedMs/1000).toFixed(1);
+       say(l('الجهاز أكّد عرض الإشعار خلال '+seconds+' ثانية'+(res.closed?' والصفحة مقفولة.':'.'),'Device confirmed display in '+seconds+' s'+(res.closed?' with the page closed.':'.')));
        return;
      }
+     if(!res.waiting){
+       if(res.code<200||res.code>=300){say(l('التسليم فشل. جرّب تعطيل الإشعارات وتفعيلها تاني.','Delivery failed. Disable and re-enable notifications.'));return}
+       if(!accepted)say(l('تم الإرسال. منتظرين تأكيد الجهاز…','Sent. Waiting for this device…'));
+       accepted=true;
+     }
    }
-   say(l('الإشعار لسه في انتظار التسليم.','Delivery is still pending.'));
+   say(accepted?l('خدمة الإشعارات قبلت الطلب، لكن ما وصلناش تأكيد العرض من الجهاز.','Accepted for delivery. No device confirmation yet.'):l('الإشعار لسه في انتظار التسليم.','Delivery is still pending.'));
  }
  const reason=tour?l('الإشعارات متاحة بعد الدخول بحسابك.','Sign in to set up notifications.'):
    iosInstall?l('على iPhone أو iPad افتح الموقع في Safari، اختار مشاركة ← إضافة إلى الشاشة الرئيسية، وافتح كيرا من الأيقونة وارجع هنا.','In Safari choose Share → Add to Home Screen. Open Kira from its icon and return here.'):
@@ -112,6 +137,7 @@ export function DevicePush({tour}:{tour:boolean}){
    {!reason&&<>
     {denied&&<p>{l('اسمح بالإشعارات من إعدادات الموقع أو الجهاز، وبعدها افتح القائمة تاني.','Allow notifications in your browser and system settings, then reopen this panel.')}</p>}
     {!ready&&!busy&&<button onClick={()=>void run(inspect)}>{l('حاول تاني','Retry')}</button>}
+    {ready&&!enabled&&!denied&&Notification.permission==='granted'&&<p>{l('المتصفح سامح بالإشعارات، لكن الجهاز لسه مش مسجل في كيرا. اضغط تفعيل واستنى تأكيد التسجيل.','Browser permission granted. Enable this device to finish registration.')}</p>}
     {ready&&(!enabled?<button className="kp-on" disabled={busy||denied} onClick={()=>void run(()=>save(defaults))}><BellRing size={17}/>{l('تفعيل على الجهاز ده','Enable on this device')}</button>:<>
       <div className="kp-methods">{descriptions.map(([id,name,desc])=><button type="button" role="switch" aria-checked={!!info.prefs?.[id]} key={id} disabled={busy||denied} onClick={()=>void run(()=>save({...defaults,...info.prefs,[id]:!info.prefs?.[id]}))}>
         <span><b>{name}</b><small>{desc}</small></span><i><Check size={12}/></i>

@@ -1115,6 +1115,7 @@ await db.exec(
     $$;`);
   const pushSQL=await fs.readFile(new URL('../supabase/migrations/20261231112608_web_push.sql',import.meta.url),'utf8');
   await db.exec(pushSQL.slice(pushSQL.indexOf('create table kira_private.push_devices'),pushSQL.indexOf('select cron.schedule')));
+  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261231162226_push_test_receipt.sql',import.meta.url),'utf8'));
   const device=async(op,p={})=>(await db.query('select public.kira_device($1::jsonb) as v',[JSON.stringify({op,...p})])).rows[0].v;
   const pushRegistration={endpoint:'https://fcm.googleapis.com/fcm/send/example-offline',key:'B'+'a'.repeat(86),auth:'b'.repeat(22),prefs:{chat:true,mention:true,task:true,due:true}};
   const pending=async()=>{await db.exec('reset role');return (await db.query('select kira_private.push_batch() b')).rows[0].b};
@@ -1137,7 +1138,18 @@ await db.exec(
   assert.equal((await pending())[0].data.kind,'chat');
   await db.exec('select kira_private.push_send()');assert.equal((await pending()).length,0);
   await as('delivery');await device('test',{id:reg.id});await assert.rejects(()=>device('test',{id:reg.id}),/KIRA_WAIT/);
-  assert.equal((await pending())[0].data.kind,'test');await db.exec('select kira_private.push_send()');
+  const probe=(await pending())[0].data;
+  assert.equal(probe.kind,'test');assert.ok(probe.receipt);
+  const confirm=async (proof,closed)=>db.query('select public.kira_push_receipt($1,$2,$3)',[probe.id,proof,closed]);
+  await db.exec('select kira_private.push_send();set role anon');
+  await confirm(crypto.randomUUID(),false);
+  await as('delivery');assert.equal((await device('result',{id:probe.id})).confirmed,false);
+  await db.exec('set role anon');
+  await confirm(probe.receipt,true);await confirm(probe.receipt,false);
+  await as('sales');assert.equal(await device('result',{id:probe.id}),null);
+  await as('delivery');const receipt=await device('result',{id:probe.id});
+  assert(receipt.confirmed&&receipt.closed&&receipt.elapsedMs>=0);
+  console.log('PASS: single use test receipt, unguessable proof, closed tab and isolated read status.');
   await as('delivery');
   const pushTask=await call({kind:'task',owner:dm.room,data:{title:'Offline push task',status:'مفتوحة',priority:'عادية',due:'',notes:''}});
   assert.equal((await pending())[0].data.kind,'task');
