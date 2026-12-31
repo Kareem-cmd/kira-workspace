@@ -41,6 +41,12 @@ Install `supabase/migrations/20261231092751_team_activity_chat.sql` alongside th
 
 Activity shows the latest 80 permitted business actions and can filter by member. The initial import uses earlier task events that have a verified actor. A task's current title comes from its authorized record. Private messages, attachment names and comment bodies stay out of the feed. Start and stop the task timer under Activity & time to show busy status. Online status follows the heartbeat described below. A timer can keep running after disconnection.
 
+### Chat attachments and monthly reports
+
+Apply `supabase/migrations/20261231104930_chat_media_monthly_reports.sql` after team chat. The private `kira-chat` bucket allows up to four files per message, 10 MiB each. Members can review a voice recording up to three minutes before sending. Downloads require a signed-in participant. Mentions never grant access to a room. Only active members in the conversation can be tagged. The first snapshot and personal messages sent by the current account are silent. Incoming chat alerts use the workspace volume and a separate browser mute setting while the app is visible. Interact with the page to enable audio.
+
+Team & reports → Monthly report groups completed tasks by assignee or client. The CSV includes totals and individual tasks for the selection. Each task counts once per Cairo month and retains the assignee, client and deadline at completion. Finishing again in the same month updates that entry. An entry remains when reopened, subject to current access and recycle bin filters. Existing completed tasks with recorded dates use their assignment and deadline at migration. Missing completion history cannot be reconstructed from current state.
+
 ### Live updates
 
 Apply `supabase/migrations/20261231113000_instant_workspace.sql` after the Glass workflow migration. Supabase Realtime Broadcast handles change notifications. No CRM tables need to be added to a publication. Only active authenticated members can subscribe to the private team channel. Updates carry a scope and a generated message ID. Every read still uses the existing permission checks. A shared client link gets a separate random refresh address, rotated with the link. The address never grants access to the data.

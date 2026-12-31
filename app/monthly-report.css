@@ -1,0 +1,54 @@
+.kr-month{padding:clamp(14px,2vw,28px);background:var(--kg-pane,var(--surface));border:1px solid var(--line);border-radius:26px;min-width:0;color:var(--foreground);font-variant-numeric:tabular-nums}
+.kr-month :is(header,h2,button,label,.kr-period,.kr-controls,.kr-controls>div){display:flex;align-items:center;gap:9px}
+.kr-month header,.kr-controls{flex-wrap:wrap;justify-content:space-between}
+.kr-month :is(h2,h3,p){margin:0}
+.kr-month h2{font-size:20px;margin-inline-end:auto}
+.kr-month p{color:var(--text-muted);font-size:13px;margin:12px 0 20px;line-height:1.75}
+.kr-month :is(button,input){color:inherit;border:none;background:transparent;font:inherit;min-width:0;min-height:37px;padding:6px 10px;font-size:14px;border-radius:14px}
+.kr-month button{cursor:pointer;transition:background .2s}
+.kr-month button:disabled{opacity:.46;cursor:default}
+.kr-month button:enabled:hover{background:var(--tint)}
+.kr-month svg{flex-shrink:0}
+.kr-month :is(.kr-period,.kr-controls>div,.kr-controls label,.kr-numbers>div,.kr-split>div){border:1px solid var(--line);border-radius:18px;background:var(--kg-card,var(--surface))}
+.kr-month :is(.kr-period,.kr-controls>div){padding:3px;gap:1px}
+.kr-month .kr-period input{width:155px;direction:ltr;padding:4px}
+.kr-month:dir(ltr) .kr-period svg{transform:scaleX(-1)}
+.kr-month :is(.kr-export,.kr-controls button[aria-pressed=true]){justify-content:center;color:var(--sheet);background:var(--ink);padding:7px 16px}
+.kr-month :is(.kr-export,.kr-controls button[aria-pressed=true]):enabled:hover{background:var(--ink);opacity:.9}
+.kr-controls label{padding-inline-start:12px;gap:2px}
+.kr-controls input{width:220px;height:42px}
+.kr-numbers,.kr-split{display:grid;gap:12px;margin-top:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.kr-numbers>div{padding:15px 18px;display:grid;gap:3px}
+.kr-month small{font-size:12px;color:var(--text-muted)}
+.kr-numbers b{font-size:26px;line-height:1.25}
+.kr-split{grid-template-columns:minmax(220px,32%) minmax(0,1fr)}
+.kr-split>div{padding:8px;max-height:450px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.kr-split button{width:100%;text-align:start;min-height:55px}
+.kr-split button span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.kr-groups button:before{content:'';width:3px;flex-shrink:0;height:22px;border-radius:6px}
+.kr-groups button[aria-pressed=true]{background:var(--tint)}
+.kr-groups button[aria-pressed=true]:before{background:var(--accent)}
+.kr-groups span{flex:1}
+.kr-groups bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kr-groups b{margin-inline-start:auto}
+.kr-groups i{height:3px;background:var(--line);display:block;border-radius:6px}
+.kr-groups i i{background:var(--accent)}
+.kr-details h3,.kr-details p{padding:10px;font-size:15px;overflow-wrap:anywhere}
+.kr-details button{border-top:1px solid var(--line);border-radius:8px;padding-block:13px}
+.kr-details button span:first-child{flex:1;font-weight:600}
+.kr-details button span:nth-child(2){max-width:44%;text-align:end;font-size:13px}
+.kr-details small{font-weight:400}
+.kr-details [data-late=true]{color:var(--danger,#bd404c)}
+@media(max-width:760px){
+ .kr-split{grid-template-columns:minmax(0,1fr)}
+ .kr-month .kr-groups{max-height:225px}
+ .kr-numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .kr-numbers>div{padding:12px}
+ .kr-controls label,.kr-controls input,.kr-month .kr-period{width:100%}
+ .kr-period{justify-content:space-between;order:3}
+ .kr-month h2{font-size:16px}
+ .kr-month .kr-export{padding-inline:10px;font-size:12px}
+ .kr-split button{padding:8px;gap:6px}
+ .kr-details button{flex-wrap:wrap}
+ .kr-details button span:nth-child(2){max-width:100%;text-align:start;order:3;width:100%;display:flex;flex-wrap:wrap;gap:8px}
+}

@@ -1,16 +1,20 @@
 import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {Activity,ArrowDown,ArrowUpLeft,Check,ChevronDown,Clock3,Hash,LockKeyhole,MessageCircle,MessagesSquare,MoreHorizontal,Paperclip,Play,Plus,RefreshCw,Search,Send,UsersRound,Waypoints,X} from 'lucide-react';
+import {Activity,ArrowDown,ArrowUpLeft,Check,ChevronDown,Clock3,Hash,LockKeyhole,MessageCircle,MessagesSquare,MoreHorizontal,Paperclip,Play,Plus,RefreshCw,Search,Send,UsersRound,Waypoints,Volume2,VolumeX,X} from 'lucide-react';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {direction,lang as l,locale,t} from '@/lib/locale';
 import {supabase} from '@/lib/supabase';
 import {type Row,type Member,type Activity as OldEvent} from '@/lib/model';
 import {useRefreshOn} from './live';
 import {Avatar} from './profile';
+import {type Message as ChatMessage,type Draft,MessageBody,ComposerTools,upload} from './chat-media';
+import {cue} from './effects';
+import {toast} from 'sonner';
 import './team-space.css';
+import './chat-media.css';
 
 type StatusInfo={busy:boolean;task:string|null;joined:boolean};
 type Entry={id:string;at:string;actor:string;kind:string;verb:string;title?:string;target?:string};
-type ChatMessage={id:string;sender:string;body:string;at:string};
+type Incoming=Record<string,{id:string;sender:string;mentioned:boolean;at:string}>;
 type Snapshot={feed:Entry[];roster:Record<string,StatusInfo>};
 type Counts=Record<string,number>;
 type Request=(op:string,p?:Record<string,unknown>)=>Promise<any>;
@@ -59,16 +63,25 @@ export function TeamSpace({children,...props}:TeamProps & {children:ReactNode}){
  const [snapshot,put]=useState<Snapshot>({feed:[],roster:{}}),[counts,setCounts]=useState<Counts>({});
  const [loading,wait]=useState(!tour),[failed,fail]=useState(false),[countsFailed,countFail]=useState(false);
  const [room,pick]=useState<string|null>(null),[actor,filter]=useState<string|null>(null);
- const drafts=useRef(new Map<string,{body:string;nonce:string}>());
+ const drafts=useRef(new Map<string,Draft>());
+ const previous=useRef<Incoming|null>(null);
+ const [muted,mute]=useState(()=>{try{return localStorage.getItem('kira-chat-muted')==='yes'}catch{return false}});
+ const currentRoom=useRef(room);
+ currentRoom.current=room;
  const demo=useRef(new Map<string,ChatMessage[]>());
  const seq=useRef(0),serial=useRef(0);
  const request:Request=tour?async(op,p={})=>{
    const key=String(p.room||'');
    if(op==='send'){
      const list=demo.current.get(key)||[];
-     if(!list.some(x=>x.id===p.nonce))list.push({sender:me.email,id:String(p.nonce),at:new Date().toISOString(),body:String(p.body)});
+     if(!list.some(x=>x.id===p.nonce)){
+      const parent=list.find(v=>v.id===p.reply);
+      list.push({sender:me.email,id:String(p.nonce),at:new Date().toISOString(),body:String(p.body),files:drafts.current.get(key)?.files,
+        mentions:p.mentions as string[],reply:parent?{id:parent.id,sender:parent.sender,body:parent.body,file:parent.files?.[0]?.name}:undefined});
+     }
      demo.current.set(key,list);
    }
+   if(op==='react')demo.current.set(key,(demo.current.get(key)||[]).map(m=>m.id===p.id?{...m,reactions:p.mark?{[me.email]:String(p.mark)}:{}}:m));
    return {messages:[...(demo.current.get(key)||[])],unread:{},feed:examples(props).feed.filter(f=>!p.actor||f.actor===p.actor)};
  }:api;
  async function sync(){
@@ -84,8 +97,23 @@ export function TeamSpace({children,...props}:TeamProps & {children:ReactNode}){
    if(tour)return;
    const n=++serial.current;
    try{
-     const {unread}=await request('counts');
-     if(n===serial.current){setCounts(unread);countFail(false)}
+     const {unread,latest={}}:{unread:Counts;latest?:Incoming}=await request('counts');
+     if(n!==serial.current)return;
+     setCounts(unread);countFail(false);
+     const baseline=previous.current;
+     previous.current=latest;
+     if(!baseline||document.hidden)return;
+     const arrivals=Object.entries(latest).filter(([key,v])=>v.sender!==me.email&&(!baseline[key]||BigInt(v.id)>BigInt(baseline[key].id)));
+     if(!arrivals.length)return;
+     if(!muted)cue('spark');
+     for(const [key,v] of arrivals){
+       if(key===currentRoom.current)continue;
+       const sender=members.find(m=>m.email===v.sender)?.name||l('عضو','Member');
+       toast(v.mentioned?l('إشارة من ','Mention from ')+sender:l('رسالة جديدة من ','New message from ')+sender,{
+        id:'kira-chat-'+key,closeButton:true,description:key?l('رسالة خاصة','Direct message'):l('شات الفريق','Team chat'),
+        action:{label:l('فتح','Open'),onClick:()=>show(key)},duration:6500
+       });
+     }
    }catch{if(n===serial.current)countFail(true)}
  }
  useEffect(()=>{void sync();void reloadCounts();return ()=>{seq.current++;serial.current++}},[me.email,tour]);
@@ -95,12 +123,13 @@ export function TeamSpace({children,...props}:TeamProps & {children:ReactNode}){
  useEffect(()=>{
    if(room&&!members.some(m=>m.active&&m.email===room))pick(null);
  },[members,room]);
+ useEffect(()=>{if(room!==null)toast.dismiss('kira-chat-'+room)},[room]);
  function show(key:string){filter(null);pick(key)}
  function expand(email:string){pick(null);filter(email)}
  return <Team.Provider value={{...props,...current,counts,request,show,expand,failed,loading,countsFailed,reloadCounts,retry:()=>{void sync();void reloadCounts()}}}>
   {children}
   {actor!==null&&<ActivityDialog initial={actor} close={()=>filter(null)}/>}
-  {room!==null&&<ChatDialog room={room} choose={pick} drafts={drafts.current} close={()=>pick(null)}/>}
+  {room!==null&&<ChatDialog muted={muted} toggleSound={()=>{try{localStorage.setItem('kira-chat-muted',muted?'no':'yes')}catch{}mute(!muted);if(muted)cue('spark')}} room={room} choose={pick} drafts={drafts.current} close={()=>pick(null)}/>}
  </Team.Provider>
 }
 
@@ -208,8 +237,8 @@ export function TeamPanels({owner}:{owner:string}){
  </div>;
 }
 
-type Drafts=Map<string,{body:string;nonce:string}>;
-function ChatDialog({room,choose,close,drafts}:{room:string;choose:(r:string)=>void;close:()=>void;drafts:Drafts}){
+type Drafts=Map<string,Draft>;
+function ChatDialog({room,choose,close,drafts,muted,toggleSound}:{muted:boolean;toggleSound:()=>void;room:string;choose:(r:string)=>void;close:()=>void;drafts:Drafts}){
  const ctx=useTeam(),[search,find]=useState(''),[picker,toggle]=useState(false);
  const recipient=ctx.members.find(m=>m.active&&m.email===room);
  const team=ordered(ctx).filter(m=>m.email!==ctx.me.email&&m.name.toLowerCase().includes(search.trim().toLowerCase()));
@@ -225,6 +254,7 @@ function ChatDialog({room,choose,close,drafts}:{room:string;choose:(r:string)=>v
  return <Dialog open onOpenChange={v=>!v&&close()}>
   <DialogContent dir={direction()} showCloseButton={false} onOpenAutoFocus={e=>e.preventDefault()} className="kt-modal kt-messages" data-picker={picker}>
    <div className="kt-title"><MessagesSquare size={22}/><DialogTitle>{l('المحادثات','Chat')}</DialogTitle>
+    <button className="km-sound" type="button" data-silent aria-pressed={!muted} title={muted?l('تشغيل الإشعارات الصوتية','Unmute messages'):l('كتم إشعارات الشات','Mute messages')} aria-label={l('صوت رسائل الشات','Message sound')} onClick={toggleSound}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
     <button className="kt-close" onClick={close} aria-label={l('إغلاق','Close')}><X size={20}/></button>
    </div>
    <DialogDescription className="sr-only">{l('اختار الفريق أو عضو لبدء محادثة','Choose the team or a member to start chatting')}</DialogDescription>
@@ -255,7 +285,7 @@ function ChatDialog({room,choose,close,drafts}:{room:string;choose:(r:string)=>v
 }
 
 function Messages({room,drafts,reading}:{room:string;drafts:Drafts;reading:boolean}){
- const ctx=useTeam(),[text,write]=useState(drafts.get(room)?.body||''),[messages,put]=useState<ChatMessage[]|null>(null);
+ const ctx=useTeam(),[draft,write]=useState<Draft>(()=>drafts.get(room)||{body:'',nonce:crypto.randomUUID()}),[recording,record]=useState(false),[messages,put]=useState<ChatMessage[]|null>(null);
  const [failed,fail]=useState(false),[sendFailed,report]=useState(false),[working,wait]=useState(false);
  const [more,setMore]=useState(false),[paging,page]=useState(false),[bottom,atBottom]=useState(true);
  const feed=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null);
@@ -282,7 +312,6 @@ function Messages({room,drafts,reading}:{room:string;drafts:Drafts;reading:boole
     if(disconnected)setMore(true);
     put(previous=>{
      if(!previous||disconnected)return batch;
-     if(previous.at(-1)?.id===batch.at(-1)?.id)return previous;
      const index=previous.findIndex(m=>m.id===freshStart);
      return index>=0?[...previous.slice(0,index),...batch]:batch;
     });
@@ -293,13 +322,21 @@ function Messages({room,drafts,reading}:{room:string;drafts:Drafts;reading:boole
    alive.current=true;void load();
    return ()=>{alive.current=false;seq.current++};
  },[room]);
- useRefreshOn(['chat'],load);
+ useRefreshOn(['chat','reaction'],load);
  useEffect(()=>{if(bottom&&reading)read(messages?.at(-1))},[bottom,reading,messages,ctx.counts[room]]);
  useLayoutEffect(()=>{
    const el=feed.current;
    if(!el)return;
    if(preserve.current!==null){el.scrollTop=el.scrollHeight-preserve.current;preserve.current=null}
    else if(pins.current)scrollEnd();
+ },[messages]);
+ // Keep the latest message visible as private previews finish downloading.
+ useLayoutEffect(()=>{
+   const el=feed.current;
+   if(!el||!messages?.length)return;
+   const obs=new ResizeObserver(()=>{if(pins.current)el.scrollTop=el.scrollHeight});
+   for(const node of el.querySelectorAll('.kt-bubble:has(.km-file)'))obs.observe(node);
+   return ()=>obs.disconnect();
  },[messages]);
  async function earlier(){
    if(paging||!messages?.length)return;
@@ -313,22 +350,34 @@ function Messages({room,drafts,reading}:{room:string;drafts:Drafts;reading:boole
     put(old=>old?.[0]?.id===messages[0].id?[...batch,...old]:old);
    }catch{fail(true)}finally{page(false)}
  }
- function change(value:string){
-   write(value);report(false);
-   if(value)drafts.set(room,{body:value,nonce:crypto.randomUUID()});else drafts.delete(room);
+ function change(patch:Partial<Draft>){
+   const next={...(drafts.get(room)||draft),...patch,nonce:crypto.randomUUID()};
+   drafts.set(room,next);write(next);report(false);
  }
+ const canSend=!recording&&!working&&(!!draft.body.trim()||!!draft.files?.length);
  async function send(){
-   const draft=drafts.get(room);
-   if(!draft||!draft.body.trim()||working)return;
+   if(!canSend)return;
    if(!navigator.onLine&&!ctx.tour){report(true);return}
    wait(true);report(false);
    try{
-    await ctx.request('send',{room,...draft});
+    const files=await upload(draft.files||[],ctx.tour);
+    await ctx.request('send',{room,body:draft.body,nonce:draft.nonce,reply:draft.reply?.id,mentions:draft.mentions||[],files});
     if(drafts.get(room)===draft)drafts.delete(room);
     if(!alive.current)return;
-    write('');pins.current=true;await load();
+    write({body:'',nonce:crypto.randomUUID()});pins.current=true;await load();
    }catch{if(alive.current)report(true)}
    finally{if(alive.current){wait(false);requestAnimationFrame(()=>input.current?.focus())}}
+ }
+ async function react(id:string,mark:string){
+   try{
+    await ctx.request('react',{room,id,mark});
+    put(old=>old?.map(m=>{
+      if(m.id!==id)return m;
+      const reactions={...m.reactions};
+      if(mark)reactions[ctx.me.email]=mark;else delete reactions[ctx.me.email];
+      return {...m,reactions};
+    })||null);
+   }catch{toast.error(l('تعذّر تسجيل التفاعل','Could not save reaction'))}
  }
  const day=(at:string)=>new Date(at).toLocaleDateString(locale(),{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric'});
  return <>
@@ -350,7 +399,10 @@ function Messages({room,drafts,reading}:{room:string;drafts:Drafts;reading:boole
        {divider&&<div className="kt-day">{day(m.at)}</div>}
        <div className="kt-line" data-self={self} data-first={first}>
         {!self&&<span>{first&&<Avatar email={m.sender} name={author} size={30}/>}</span>}
-        <div className="kt-bubble">{!self&&!room&&first&&<bdi>{author}</bdi>}<p dir="auto">{m.body}</p><time dateTime={m.at}>{clock(m.at)}</time></div>
+        <div className="kt-bubble">{!self&&!room&&first&&<bdi>{author}</bdi>}<MessageBody m={m} members={ctx.members} me={ctx.me.email} react={mark=>react(m.id,mark)} reply={()=>{
+          if(working||recording)return;
+          change({reply:{id:m.id,sender:m.sender,body:m.body.slice(0,180),file:m.files?.[0]?.name}});input.current?.focus()
+        }}><time dateTime={m.at}>{clock(m.at)}</time></MessageBody></div>
        </div>
       </div>
     })}
@@ -359,10 +411,12 @@ function Messages({room,drafts,reading}:{room:string;drafts:Drafts;reading:boole
   </div>
   <form className="kt-compose" onSubmit={e=>{e.preventDefault();void send()}}>
    {sendFailed&&<div role="alert">{l('الإرسال لم يتأكد. جرّب إرسال نفس الرسالة تاني.','Delivery not confirmed. Retry the same message.')}</div>}
-   <textarea rows={1} value={text} dir="auto" maxLength={3000} ref={input} readOnly={working} onChange={e=>change(e.target.value)}
+   <ComposerTools draft={draft} change={change} room={room} me={ctx.me.email} members={ctx.members.filter(m=>ctx.roster[m.email]?.joined!==false)}
+    tour={ctx.tour} working={working} setRecording={record} input={input}/>
+   <textarea rows={1} hidden={recording} value={draft.body} dir="auto" maxLength={3000} ref={input} readOnly={working||recording} onChange={e=>change({body:e.target.value})}
     aria-label={l('نص الرسالة','Message text')} placeholder={room?l('اكتب رسالة خاصة…','Write a private message…'):l('اكتب رسالة للفريق…','Message the team…')}
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
-   <button disabled={working||!text.trim()} type="submit" aria-label={l('إرسال','Send')}><Send size={19}/></button>
+   <button hidden={recording} disabled={!canSend} type="submit" aria-label={l('إرسال','Send')}><Send size={19}/></button>
   </form>
  </>;
 }

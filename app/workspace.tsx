@@ -1,4 +1,5 @@
 'use client';
+import {MonthlyReport} from './monthly-report';
 import {TeamSpace,ChatButton,MessageMember} from './team-space';
 import { t as trUI, direction as flowDir, locale as uiLocale } from '@/lib/locale';
 import studioLogo from './black/studio.png';
@@ -1585,7 +1586,7 @@ export default function Workspace({
                   <>
                     <Sections
                       label={trUI("أقسام الفريق")}
-                      items={['الأعضاء', 'المنافسة', 'التقارير']}
+                      items={['الأعضاء', 'المنافسة', 'التقارير',lang('الجرد الشهري','Monthly report')]}
                       value={section}
                       onChange={switchTo}
                     />
@@ -1668,6 +1669,7 @@ export default function Workspace({
                       </div>
                     )}
                     {section === 1 && league}
+                    {section === 3 && <MonthlyReport rows={rows} members={members} tour={tour} open={openDetail}/>}
                     {section === 2 && (
                       <>
                         <div className="metrics">
